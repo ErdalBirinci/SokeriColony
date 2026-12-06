@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SokeriColony — A microscopic colony simulation</title>
-<meta name="description" content="SokeriColony is a deep colony and logistics simulation set inside the human body. Build vessel highways, liver glycogen depots and a brain citadel across five ages of a living host.">
-<meta name="theme-color" content="#fbfaf7">
+<title>SokeriColony — Colony simulation inside a living body</title>
+<meta name="description" content="SokeriColony is a colony and logistics game set inside a human body. Lay vessel pipes, burn glucose into ATP, vent lactate and keep a host alive across five ages. Runs in the browser, no install.">
+<meta name="theme-color" content="#070b11">
 <link rel="stylesheet" href="assets/landing.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314171c'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23b0883c' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%23b3243b'/%3E%3C/svg%3E">
-<noscript><style>.reveal{opacity:1 !important;transform:none !important}</style></noscript>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f16'/%3E%3Cpath d='M16 6l8 4.5v9L16 24l-8-4.5v-9L16 6z' fill='none' stroke='%235eead4' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='15' r='3' fill='%23ff9db2'/%3E%3C/svg%3E">
+<noscript><style>.reveal{opacity:1 !important;transform:none !important}.track{animation:none !important}</style></noscript>
 </head>
 <body>
 
@@ -18,7 +18,7 @@
   <div class="nav__inner">
     <a class="wordmark" href="#top" aria-label="SokeriColony home">
       <span class="wordmark__mark" aria-hidden="true"></span>
-      SokeriColony
+      <span class="wordmark__text">SokeriColony</span>
     </a>
 
     <button class="nav__toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks" aria-label="Toggle navigation">
@@ -26,11 +26,12 @@
     </button>
 
     <nav class="nav__links" id="navLinks" aria-label="Sections">
-      <a href="#systems">Systems</a>
-      <a href="#regions">Regions</a>
+      <a href="#loop">The loop</a>
+      <a href="#colony">In play</a>
+      <a href="#structures">Structures</a>
+      <a href="#districts">Districts</a>
       <a href="#ages">Ages</a>
-      <a href="#architecture">Architecture</a>
-      <a href="#manual">Manual</a>
+      <a href="#controls">Controls</a>
       <a class="btn btn--primary btn--sm" href="game/index.html">Play</a>
     </nav>
   </div>
@@ -40,464 +41,398 @@
 
   <!-- ————————————————————————————— HERO ————————————————————————————— -->
   <section class="hero" id="top">
+    <div class="hero__glow" aria-hidden="true"></div>
     <div class="wrap hero__grid">
       <div class="hero__copy">
-        <p class="eyebrow">A microscopic colony simulation</p>
-        <h1 class="display">Build a city inside the body that depends on&nbsp;it.</h1>
+        <p class="tag"><span class="tag__dot" aria-hidden="true"></span>Colony simulation · Browser · No install</p>
+        <h1 class="display">Grow a city inside a body that never stops&nbsp;eating.</h1>
         <p class="lede">
-          SokeriColony is a deep colony and logistics simulation. Pump glucose, vent lactate,
-          store glycogen in the liver and feed a brain citadel — for a body that never stops
-          consuming.
+          Lay vessel pipes through living tissue, burn glucose into ATP, dump the lactate
+          before it chokes the line. The host keeps consuming either way — you just have to
+          keep up for twenty-seven days.
         </p>
         <div class="actions">
-          <a class="btn btn--primary" href="game/index.html">Play in your browser</a>
-          <a class="btn btn--ghost" href="#systems">Explore the systems</a>
+          <a class="btn btn--primary" href="game/index.html">Play now</a>
+          <a class="btn btn--ghost" href="game/?demo=1">Open the demo colony</a>
         </div>
-        <p class="note">Runs entirely offline · No install · Saves live in your browser</p>
+        <ul class="specs" aria-label="Game at a glance">
+          <li><b>21</b> structures</li>
+          <li><b>14</b> technologies</li>
+          <li><b>5</b> ages</li>
+          <li><b>7</b> resources</li>
+        </ul>
       </div>
 
-      <figure class="frame hero__media">
-        <div class="frame__rule" aria-hidden="true"></div>
-        <img src="assets/hero.jpg" width="1392" height="752" alt="A pale microscopic city of ceramic towers standing on living tissue, linked by rose-gold blood vessel highways carrying amber glucose vesicles.">
-        <figcaption>Simulated capillary district, 40× magnification</figcaption>
+      <figure class="screen screen--hero">
+        <div class="screen__bar">
+          <span class="screen__live"><i aria-hidden="true"></i>Live colony</span>
+          <span class="screen__meta">Day 14 · Puberty · 13 cells</span>
+        </div>
+        <img src="assets/screenshots/game-overview.png" width="2560" height="1488" alt="SokeriColony gameplay: a dark isometric tissue map with glass-roofed structures, glowing vessel pipes and a colony panel.">
+        <div class="screen__hud" aria-hidden="true">
+          <span class="hud hud--atp"><b>ATP</b> −0.2/s</span>
+          <span class="hud hud--lac"><b>Lactate</b> 8.0 u</span>
+        </div>
+        <figcaption>Real gameplay — the demo colony on day 14, mid hormone storm.</figcaption>
       </figure>
     </div>
   </section>
 
-  <div class="wrap">
-    <dl class="stats reveal">
-      <div class="stat"><dt>Structures</dt><dd>21</dd></div>
-      <div class="stat"><dt>Technologies</dt><dd>14</dd></div>
-      <div class="stat"><dt>Ages</dt><dd>5</dd></div>
-      <div class="stat"><dt>Resources</dt><dd>7</dd></div>
-      <div class="stat"><dt>Tick rate</dt><dd>10<span> Hz, deterministic</span></dd></div>
-    </dl>
+  <!-- ————————————————————————————— RESOURCE TICKER ————————————————————————————— -->
+  <div class="ticker" aria-hidden="true">
+    <div class="ticker__track" id="ticker">
+      <span class="res" style="--c:#f0b53f"><i></i>Glucose</span>
+      <span class="res" style="--c:#5ec4e8"><i></i>Oxygen</span>
+      <span class="res" style="--c:#63d59a"><i></i>ATP</span>
+      <span class="res" style="--c:#e08a4c"><i></i>Glycogen</span>
+      <span class="res" style="--c:#cc6f92"><i></i>Lactate</span>
+      <span class="res" style="--c:#a99ae6"><i></i>Protein</span>
+      <span class="res" style="--c:#dcc46f"><i></i>Lipids</span>
+      <span class="res" style="--c:#f0b53f"><i></i>Glucose</span>
+      <span class="res" style="--c:#5ec4e8"><i></i>Oxygen</span>
+      <span class="res" style="--c:#63d59a"><i></i>ATP</span>
+      <span class="res" style="--c:#e08a4c"><i></i>Glycogen</span>
+      <span class="res" style="--c:#cc6f92"><i></i>Lactate</span>
+      <span class="res" style="--c:#a99ae6"><i></i>Protein</span>
+      <span class="res" style="--c:#dcc46f"><i></i>Lipids</span>
+    </div>
   </div>
 
-  <!-- ————————————————————————————— 01 CONCEPT ————————————————————————————— -->
-  <section class="section" id="concept">
+  <!-- ————————————————————————————— THE LOOP ————————————————————————————— -->
+  <section class="section" id="loop">
     <div class="wrap">
-      <header class="section__head reveal">
-        <p class="eyebrow"><span class="num">01</span> Concept</p>
-        <h2 class="h2">The body is the map.</h2>
+      <header class="head reveal">
+        <p class="kicker"><span>01</span>The loop</p>
+        <h2 class="h2">Three moves, one metabolism.</h2>
+        <p class="lead">
+          Nothing here is independent. The pipes that feed your generators are the same pipes
+          the generators exhaust into.
+        </p>
       </header>
 
-      <div class="concept__grid">
-        <div class="prose reveal">
+      <ol class="loop">
+        <li class="step reveal">
+          <span class="step__n">01</span>
+          <div class="step__icon" aria-hidden="true">
+            <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M2 24h12l6-8h12l6-8h8"/><circle cx="2" cy="24" r="2.4"/><circle cx="46" cy="8" r="2.4"/>
+              <circle cx="14" cy="16" r="1.8"/><circle cx="32" cy="8" r="1.8"/>
+            </svg>
+          </div>
+          <h3>Draw intake</h3>
           <p>
-            You are the colony administration of a human host. Every structure you place stands
-            inside living tissue: a mitochondrion bolted to a capillary wall, a glycogen silo
-            wedged into the liver, a citadel of white ceramic at the edge of the cortex. The host
-            does not wait for you. It consumes oxygen, spends glucose, produces lactate, and ages.
+            Glucose pumps must sit on a capillary, alveolar vents on an airway. Those are the only
+            two doors into the body — everything else is plumbing.
           </p>
+          <p class="step__foot"><span class="pill pill--gold">Glucose</span><span class="pill pill--blue">Oxygen</span></p>
+        </li>
+
+        <li class="step reveal">
+          <span class="step__n">02</span>
+          <div class="step__icon" aria-hidden="true">
+            <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M24 2l12 7v14l-12 7-12-7V9z"/><path d="M26 9l-6 8h5l-3 6 8-9h-5z"/>
+            </svg>
+          </div>
+          <h3>Burn ATP</h3>
           <p>
-            So the map is not scenery. Distance is throughput, and throughput is survival. A
-            clogged lactate line backs up a generator; a browned-out generator starves the
-            citadel; a citadel without research cannot afford the enzymes that would have fixed
-            the line. Failures are systemic and legible — every outage traces back to a pipe you
-            did not build.
+            Mitochondria turn glucose and oxygen into ATP and lactate. ATP builds protein; protein
+            builds the next mitochondrion. Lactate is the exhaust that eventually costs you the run.
           </p>
-        </div>
-        <aside class="pullquote reveal" aria-label="Design note">
-          <p>“Every joule is borrowed. Interest is paid in lactate.”</p>
-          <span>Field note, colony administration</span>
-        </aside>
-      </div>
-    </div>
-  </section>
-
-  <!-- ————————————————————————————— 02 SYSTEMS ————————————————————————————— -->
-  <section class="section section--wash" id="systems">
-    <div class="wrap">
-      <header class="section__head reveal">
-        <p class="eyebrow"><span class="num">02</span> Systems</p>
-        <h2 class="h2">Six systems, one metabolism.</h2>
-        <p class="lead">
-          Nothing in the colony is independent. Glucose feeds the generators that move the
-          resources that keep the generators running.
-        </p>
-      </header>
-
-      <div class="cards">
-        <article class="card reveal">
-          <span class="card__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 7h6v5h6v5h6"/>
-              <circle cx="3" cy="7" r="1.6"/>
-              <circle cx="21" cy="17" r="1.6"/>
-              <circle cx="9" cy="12" r="1.3"/>
-            </svg>
-          </span>
-          <h3 class="card__title">Vessel logistics</h3>
-          <p class="card__body">
-            Pipes carry finite throughput. Every branch competes for the same glucose.
-          </p>
-        </article>
-
-        <article class="card reveal">
-          <span class="card__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2.8 19 7v10l-7 4.2L5 17V7z"/>
-              <path d="M13.2 7.4 10 12.4h2.6L10.8 17l4.4-5.6h-2.8z"/>
-            </svg>
-          </span>
-          <h3 class="card__title">Metabolic power</h3>
-          <p class="card__body">
-            Glucose and oxygen become ATP in mitochondria; lactate is the exhaust you must vent.
-          </p>
-        </article>
-
-        <article class="card reveal">
-          <span class="card__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="5" y="3.5" width="14" height="17" rx="4"/>
-              <path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/>
-            </svg>
-          </span>
-          <h3 class="card__title">Storage and reserves</h3>
-          <p class="card__body">
-            Glycogen depots buffer the liver; adipose lipids feed ketone generators during famine.
-          </p>
-        </article>
-
-        <article class="card reveal">
-          <span class="card__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2.5 14.5c2.4 0 2.6-6 5-6s2.6 8 5 8 2.6-9 5-9 2.4 5 4 5"/>
-              <path d="M3 20h18"/>
-            </svg>
-          </span>
-          <h3 class="card__title">Ages and crises</h3>
-          <p class="card__body">
-            Hormone storms, insulin resistance, marathon demand and winter infection rewrite your
-            throughput budget.
-          </p>
-        </article>
-
-        <article class="card reveal">
-          <span class="card__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 21V9"/>
-              <path d="M8.5 21h7"/>
-              <path d="M7 9a5 5 0 0 1 10 0"/>
-              <path d="M4.2 9a7.8 7.8 0 0 1 15.6 0"/>
-              <circle cx="12" cy="6.4" r="1.2"/>
-            </svg>
-          </span>
-          <h3 class="card__title">Sensing and command</h3>
-          <p class="card__body">
-            Sensor towers forecast crises and soften them; the brain citadel funds research.
-          </p>
-        </article>
-
-        <article class="card reveal">
-          <span class="card__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="8.6"/>
-              <path d="M12 7.2V12l3.4 2"/>
-              <path d="M12 2.4v1.6M12 20v1.6M2.4 12h1.6M20 12h1.6"/>
-            </svg>
-          </span>
-          <h3 class="card__title">Determinism and saves</h3>
-          <p class="card__body">
-            Fixed-step simulation, seeded crises, three named IndexedDB slots plus autosave.
-          </p>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ————————————————————————————— 03 REGIONS ————————————————————————————— -->
-  <section class="section" id="regions">
-    <div class="wrap">
-      <header class="section__head reveal">
-        <p class="eyebrow"><span class="num">03</span> Regions</p>
-        <h2 class="h2">Four districts, one bloodstream.</h2>
-        <p class="lead">
-          The host is divided into working districts. Each one changes the economics of what you
-          build there — and none of them is self-sufficient.
-        </p>
-      </header>
-
-      <figure class="frame banner reveal">
-        <div class="frame__rule" aria-hidden="true"></div>
-        <img src="assets/hero.jpg" width="1392" height="752" loading="lazy" alt="Wide view of a capillary district: ceramic structures arranged on tissue beside a curved vessel highway.">
-        <figcaption>The central bloodstream, looking north toward the brain vault</figcaption>
-      </figure>
-
-      <div class="regions">
-        <article class="region reveal">
-          <div class="region__media">
-            <img src="assets/region-brain.jpg" width="1184" height="880" loading="lazy" alt="A white ceramic citadel with gold spires standing on folded pale-rose neural tissue, linked by myelin bridges.">
-          </div>
-          <div class="region__body">
-            <p class="region__index">District 01</p>
-            <h3 class="h3">The Brain Vault</h3>
-            <p>
-              Research and command. The Brain Citadel fits nowhere else, and it is the only
-              structure that turns quiet tissue into technology. It is also the furthest thing
-              you own from the lungs.
-            </p>
-            <dl class="region__facts">
-              <div><dt>Bonus</dt><dd>Research generation</dd></div>
-              <div><dt>Constraint</dt><dd>Citadel placement</dd></div>
-            </dl>
-          </div>
-        </article>
-
-        <article class="region reveal">
-          <div class="region__media">
-            <img src="assets/region-liver.jpg" width="1184" height="880" loading="lazy" alt="Rows of translucent amber glycogen silos in a honeycomb lattice, joined by thin brass pipes.">
-          </div>
-          <div class="region__body">
-            <p class="region__index">District 02</p>
-            <h3 class="h3">The Liver Depots</h3>
-            <p>
-              Glycogen capacity is amplified here. Liver depots hold the reserve that carries the
-              colony through a hormone storm, when intake falls and demand does not.
-            </p>
-            <dl class="region__facts">
-              <div><dt>Bonus</dt><dd>Glycogen capacity</dd></div>
-              <div><dt>Constraint</dt><dd>Long intake routes</dd></div>
-            </dl>
-          </div>
-        </article>
-
-        <article class="region reveal">
-          <div class="region__media region__media--diagram">
-            <svg viewBox="0 0 400 300" role="img" aria-label="Diagram of the muscle grid: parallel muscle fibres feeding a power plant that outputs protein packets.">
-              <rect width="400" height="300" fill="#f3efe8"/>
-              <g stroke="#d8d1c4" stroke-width="1">
-                <path d="M0 60h400M0 110h400M0 160h400M0 210h400M0 255h400"/>
-              </g>
-              <g stroke="#b3243b" stroke-width="2.2" stroke-linecap="round" opacity=".85">
-                <path d="M40 48h150M40 78h150M40 108h150"/>
-                <path d="M250 178h120M250 208h120M250 238h120"/>
-              </g>
-              <g fill="none" stroke="#14171c" stroke-width="1.6">
-                <rect x="196" y="118" width="76" height="64" rx="6" fill="#fbfaf7"/>
-                <path d="M214 132h40v18h-40zM214 158h40"/>
-              </g>
-              <g fill="#b0883c">
-                <circle cx="300" cy="128" r="4.5"/>
-                <circle cx="322" cy="110" r="3"/>
-                <circle cx="336" cy="140" r="3.6"/>
-              </g>
-              <g fill="none" stroke="#14171c" stroke-width="1.3" stroke-linecap="round">
-                <path d="M272 150h28"/>
-                <path d="M300 150h34" stroke-dasharray="4 4"/>
-                <path d="M334 150h30"/>
-              </g>
-            </svg>
-          </div>
-          <div class="region__body">
-            <p class="region__index">District 03</p>
-            <h3 class="h3">The Muscle Grid</h3>
-            <p>
-              Protein output is amplified here. Muscle plants convert surplus ATP into the biomass
-              that every new structure is built from — which makes the grid your growth engine,
-              and your largest power draw.
-            </p>
-            <dl class="region__facts">
-              <div><dt>Bonus</dt><dd>Protein output</dd></div>
-              <div><dt>Constraint</dt><dd>Continuous ATP draw</dd></div>
-            </dl>
-          </div>
-        </article>
-      </div>
-
-      <p class="regions__note reveal">
-        <span aria-hidden="true" class="dot"></span>
-        The central bloodstream runs the length of the body. Pipes laid along it move resources
-        faster than pipes laid anywhere else — the reason every efficient colony is built around
-        the artery rather than beside it.
-      </p>
-    </div>
-  </section>
-
-  <!-- ————————————————————————————— 04 AGES ————————————————————————————— -->
-  <section class="section section--wash" id="ages">
-    <div class="wrap">
-      <header class="section__head reveal">
-        <p class="eyebrow"><span class="num">04</span> Ages</p>
-        <h2 class="h2">A host that keeps changing the rules.</h2>
-        <p class="lead">
-          The difficulty curve is biological, not numeric. Each age rewrites demand, intake and
-          the crises you have to plan around.
-        </p>
-      </header>
-
-      <ol class="timeline">
-        <li class="age reveal">
-          <div class="age__when">
-            <span class="age__day">Days 1–3</span>
-            <span class="age__name">Infancy</span>
-          </div>
-          <div class="age__body">
-            <p>
-              A tutorial in the plainest sense: stand up one mitochondrion, one intake pair and a
-              pipe between them. The first breath is also the first budget.
-            </p>
-          </div>
+          <p class="step__foot"><span class="pill pill--green">ATP</span><span class="pill pill--violet">Protein</span></p>
         </li>
 
-        <li class="age reveal">
-          <div class="age__when">
-            <span class="age__day">Days 4–8</span>
-            <span class="age__name">Childhood</span>
+        <li class="step reveal">
+          <span class="step__n">03</span>
+          <div class="step__icon" aria-hidden="true">
+            <svg viewBox="0 0 48 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 22l8-10 6 5 5-9 6 12 5-6 6 8"/><path d="M4 27h40"/>
+            </svg>
           </div>
-          <div class="age__body">
-            <p>
-              Growth outruns income. Habitats raise the population ceiling, population raises
-              appetite, and the first glycogen depot decides whether that is a good trade.
-            </p>
-          </div>
-        </li>
-
-        <li class="age reveal">
-          <div class="age__when">
-            <span class="age__day">Days 9–14</span>
-            <span class="age__name">Puberty</span>
-          </div>
-          <div class="age__body">
-            <p>
-              Hormone storms spike demand while insulin resistance halves glucose intake. Buffers
-              stop being optional; sensor towers start paying for themselves.
-            </p>
-          </div>
-        </li>
-
-        <li class="age reveal">
-          <div class="age__when">
-            <span class="age__day">Days 15–20</span>
-            <span class="age__name">Marathon Training</span>
-          </div>
-          <div class="age__body">
-            <p>
-              Sustained ATP demand with no let-up. Ketone generators and lipid reserves carry the
-              load that mitochondria alone cannot.
-            </p>
-          </div>
-        </li>
-
-        <li class="age reveal">
-          <div class="age__when">
-            <span class="age__day">Days 21–27</span>
-            <span class="age__name">Winter Infection</span>
-          </div>
-          <div class="age__body">
-            <p>
-              Lactate floods the network and immune upkeep drains the grid. Vents, fermenters and
-              barracks decide whether the colony ends the season intact.
-            </p>
-          </div>
+          <h3>Survive the age</h3>
+          <p>
+            Storms, resistance and infection rewrite demand for a few days at a time. Viability
+            falls when ATP goes unmet — and it never recovers on its own for free.
+          </p>
+          <p class="step__foot"><span class="pill pill--pink">Crisis</span><span class="pill pill--teal">Viability</span></p>
         </li>
       </ol>
     </div>
   </section>
 
-  <!-- ————————————————————————————— 05 ARCHITECTURE ————————————————————————————— -->
-  <section class="section" id="architecture">
+  <!-- ————————————————————————————— IN PLAY ————————————————————————————— -->
+  <section class="section section--deep" id="colony">
     <div class="wrap">
-      <header class="section__head reveal">
-        <p class="eyebrow"><span class="num">05</span> Architecture</p>
-        <h2 class="h2">A small engine, built to be read.</h2>
+      <header class="head reveal">
+        <p class="kicker"><span>02</span>In play</p>
+        <h2 class="h2">This is the whole game, not a mockup.</h2>
         <p class="lead">
-          No framework, no bundler, no network. The whole colony is static files and one canvas —
-          which is also why it runs from a USB stick.
+          Every shot below is captured from the build in this repository. No cinematic trailer,
+          no concept art.
         </p>
       </header>
 
-      <div class="arch">
-        <article class="arch__col reveal">
-          <h3 class="h3">Canvas isometric renderer</h3>
-          <p>
-            A 2D canvas draws a diamond-projected grid with depth-sorted structures. Pipes glow
-            with the direction of flow; unpowered buildings dim instead of disappearing, so you
-            can still see what you paid for.
-          </p>
-        </article>
+      <div class="bento">
+        <figure class="shot shot--wide reveal">
+          <img src="assets/screenshots/game-training.png" width="2560" height="1488" loading="lazy" alt="A new colony with the field-training card open, showing the first task: extend the circulation.">
+          <figcaption><b>Field training.</b> Six steps derived from colony state, not a script — lay pipe, add a generator, vent, grow.</figcaption>
+        </figure>
 
-        <article class="arch__col reveal">
-          <h3 class="h3">Deterministic fixed step</h3>
-          <p>
-            Ten ticks per second, driven by an accumulator. The simulation never reads the
-            renderer, never reads wall-clock time and never calls an unseeded random number. The
-            same colony and the same commands produce the same day.
-          </p>
-        </article>
+        <figure class="shot reveal">
+          <img src="assets/screenshots/tech-tree.png" width="2560" height="1488" loading="lazy" alt="The technology tree modal with fourteen research cards.">
+          <figcaption><b>Fourteen technologies.</b> Chain them from research points, not from a currency shop.</figcaption>
+        </figure>
 
-        <article class="arch__col reveal">
-          <h3 class="h3">IndexedDB persistence</h3>
-          <p>
-            Each save is a JSON snapshot plus slot metadata: age, day, population, viability and
-            a timestamp. Three named slots hold long campaigns; a separate autosave keeps the last
-            minute safe.
-          </p>
-        </article>
+        <figure class="shot reveal">
+          <img src="assets/screenshots/game-objectives.png" width="2560" height="1488" loading="lazy" alt="Objectives modal listing the three goals for the current age and the crisis forecast.">
+          <figcaption><b>Three objectives per age</b>, plus a forecast of the crisis you are about to eat.</figcaption>
+        </figure>
       </div>
 
-      <div class="modules reveal">
-        <p class="modules__label">Module layout</p>
-        <ul class="modules__list">
-          <li><code>core/sim.js</code><span>fixed-step metabolism, crises, viability</span></li>
-          <li><code>core/logistics.js</code><span>pipe networks, flow fields, throughput</span></li>
-          <li><code>core/mapgen.js</code><span>seeded districts, vessels, airways</span></li>
-          <li><code>render/renderer.js</code><span>diamond projection, depth sorting</span></li>
-          <li><code>ui/*.js</code><span>build bar, inspector, tech tree, slots</span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- ————————————————————————————— 06 MANUAL ————————————————————————————— -->
-  <section class="section section--wash" id="manual">
-    <div class="wrap">
-      <header class="section__head reveal">
-        <p class="eyebrow"><span class="num">06</span> Manual</p>
-        <h2 class="h2">Field manual.</h2>
-        <p class="lead">
-          Nine controls cover the whole interface. Field training in the build rail walks you
-          through the first age, step by step.
-        </p>
-      </header>
-
-      <div class="manual">
-        <dl class="keys reveal">
-          <div class="keyrow"><dt><kbd>Left-drag</kbd></dt><dd>Pan, or lay a run of pipes</dd></div>
-          <div class="keyrow"><dt><kbd>Wheel</kbd></dt><dd>Zoom the grid</dd></div>
-          <div class="keyrow"><dt><kbd>1× 2× 4×</kbd></dt><dd>Change simulation speed</dd></div>
-          <div class="keyrow"><dt><kbd>Space</kbd></dt><dd>Pause and resume</dd></div>
-        </dl>
-        <dl class="keys reveal">
-          <div class="keyrow"><dt><kbd>B</kbd></dt><dd>Open the build menu</dd></div>
-          <div class="keyrow"><dt><kbd>C / V</kbd></dt><dd>Copy and paste a layout</dd></div>
-          <div class="keyrow"><dt><kbd>Arrows + Enter</kbd></dt><dd>Place with the keyboard</dd></div>
-          <div class="keyrow"><dt><kbd>Esc</kbd></dt><dd>Cancel placement or selection</dd></div>
-          <div class="keyrow"><dt><kbd>Del</kbd></dt><dd>Demolish the selected structure</dd></div>
-          <div class="keyrow"><dt><kbd>Left-click</kbd></dt><dd>Inspect a structure or tile</dd></div>
-        </dl>
-      </div>
-
-      <p class="manual__note reveal">
-        New structures must touch the pipe network to exchange resources. A generator with no
-        neighbouring pipe is a very expensive statue.
+      <p class="caption-line reveal">
+        <span class="dot" aria-hidden="true"></span>
+        Playable on day one: <a href="game/index.html">full run</a> or <a href="game/?demo=1">the pre-built demo colony</a>.
       </p>
     </div>
   </section>
 
-  <!-- ————————————————————————————— CTA ————————————————————————————— -->
-  <section class="cta-band">
-    <div class="wrap cta-band__inner">
-      <div>
-        <p class="eyebrow eyebrow--light">Colony administration</p>
-        <h2 class="h2 h2--light">Start with one mitochondrion.</h2>
-        <p class="cta-band__copy">
-          Three days of infancy, twenty-seven days of host. No install, no account, no network
-          connection required.
+  <!-- ————————————————————————————— STRUCTURES ————————————————————————————— -->
+  <section class="section" id="structures">
+    <div class="wrap">
+      <header class="head reveal">
+        <p class="kicker"><span>03</span>Structures</p>
+        <h2 class="h2">Twenty-one things you can bolt to tissue.</h2>
+        <p class="lead">
+          Each one has its own job, its own footprint and its own place in the chain. Filter the
+          catalogue, then go build it.
         </p>
+      </header>
+
+      <div class="filter reveal" id="filter" role="group" aria-label="Filter structures by category">
+        <button class="chip is-active" data-filter="all" aria-pressed="true">All <span>21</span></button>
+        <button class="chip" data-filter="intake" aria-pressed="false">Intake</button>
+        <button class="chip" data-filter="power" aria-pressed="false">Power</button>
+        <button class="chip" data-filter="storage" aria-pressed="false">Storage</button>
+        <button class="chip" data-filter="logistics" aria-pressed="false">Logistics</button>
+        <button class="chip" data-filter="support" aria-pressed="false">Support</button>
+        <button class="chip" data-filter="defense" aria-pressed="false">Defense</button>
+        <button class="chip" data-filter="command" aria-pressed="false">Command</button>
       </div>
-      <a class="btn btn--light" href="game/index.html">Play SokeriColony</a>
+
+      <ul class="catalogue reveal" id="catalogue">
+        <li class="unit" data-cat="intake" style="--tint:#e0a63a"><i aria-hidden="true"></i><span class="unit__name">Glucose Pump</span><span class="unit__meta">Capillary</span></li>
+        <li class="unit" data-cat="intake" style="--tint:#4fa9cc"><i aria-hidden="true"></i><span class="unit__name">Alveolar Vent</span><span class="unit__meta">Airway</span></li>
+        <li class="unit" data-cat="intake" style="--tint:#d3b95a"><i aria-hidden="true"></i><span class="unit__name">Adipose Tap</span><span class="unit__meta">1×1</span></li>
+
+        <li class="unit" data-cat="power" style="--tint:#58c98e"><i aria-hidden="true"></i><span class="unit__name">Mitochondrion</span><span class="unit__meta">1×1</span></li>
+        <li class="unit" data-cat="power" style="--tint:#c96a6a"><i aria-hidden="true"></i><span class="unit__name">Muscle Power Plant</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="power" style="--tint:#b9a04a"><i aria-hidden="true"></i><span class="unit__name">Ketone Generator</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="power" style="--tint:#a85f80"><i aria-hidden="true"></i><span class="unit__name">Fermentation Chamber</span><span class="unit__meta">2×2</span></li>
+
+        <li class="unit" data-cat="storage" style="--tint:#dd9450"><i aria-hidden="true"></i><span class="unit__name">Glycogen Depot</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="storage" style="--tint:#c4825c"><i aria-hidden="true"></i><span class="unit__name">Enzyme Refinery</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="storage" style="--tint:#8fa9b8"><i aria-hidden="true"></i><span class="unit__name">Vesicle Silo</span><span class="unit__meta">2×2</span></li>
+
+        <li class="unit" data-cat="logistics" style="--tint:#c9556f"><i aria-hidden="true"></i><span class="unit__name">Vessel Pipe</span><span class="unit__meta">1×1</span></li>
+        <li class="unit" data-cat="logistics" style="--tint:#8f7fd6"><i aria-hidden="true"></i><span class="unit__name">Myelin Conduit</span><span class="unit__meta">1×1</span></li>
+        <li class="unit" data-cat="logistics" style="--tint:#caa24c"><i aria-hidden="true"></i><span class="unit__name">Insulin Receptor Gate</span><span class="unit__meta">1×1</span></li>
+
+        <li class="unit" data-cat="support" style="--tint:#8fa2c9"><i aria-hidden="true"></i><span class="unit__name">Signal Array</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="support" style="--tint:#b8607f"><i aria-hidden="true"></i><span class="unit__name">Lactate Sluice</span><span class="unit__meta">Vessel</span></li>
+        <li class="unit" data-cat="support" style="--tint:#6fa8c9"><i aria-hidden="true"></i><span class="unit__name">Cell Habitat</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="support" style="--tint:#7fc7b4"><i aria-hidden="true"></i><span class="unit__name">Stem Cell Vat</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="support" style="--tint:#79a8b5"><i aria-hidden="true"></i><span class="unit__name">Sensor Tower</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="support" style="--tint:#c38fb0"><i aria-hidden="true"></i><span class="unit__name">Tissue Repair Nexus</span><span class="unit__meta">2×2</span></li>
+
+        <li class="unit" data-cat="defense" style="--tint:#d08a6a"><i aria-hidden="true"></i><span class="unit__name">Immune Barracks</span><span class="unit__meta">2×2</span></li>
+        <li class="unit" data-cat="command" style="--tint:#9b8ede"><i aria-hidden="true"></i><span class="unit__name">Brain Citadel</span><span class="unit__meta">Unique</span></li>
+      </ul>
+
+      <p class="catalogue__note reveal" id="catalogueNote" aria-live="polite">Showing all 21 structures.</p>
+    </div>
+  </section>
+
+  <!-- ————————————————————————————— DISTRICTS ————————————————————————————— -->
+  <section class="section section--deep" id="districts">
+    <div class="wrap">
+      <header class="head reveal">
+        <p class="kicker"><span>04</span>Districts</p>
+        <h2 class="h2">Four districts, one bloodstream.</h2>
+        <p class="lead">
+          Location is a build decision. Each district changes the economics of what you put in it,
+          and the artery runs through all of them.
+        </p>
+      </header>
+
+      <div class="districts">
+        <article class="district reveal" style="--tint:#a8783a">
+          <div class="district__top">
+            <span class="district__id">District 01</span>
+            <span class="district__glyph" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                <rect x="7" y="10" width="18" height="15" rx="3"/><path d="M7 15h18M12 10V6h8v4M16 6V3"/>
+              </svg>
+            </span>
+          </div>
+          <h3>The Liver Depots</h3>
+          <p>Glycogen capacity is amplified here. This is the reserve that carries you through a hormone storm.</p>
+          <ul class="facts">
+            <li><span>Bonus</span><b>+50% glycogen capacity</b></li>
+            <li><span>Cost</span><b>Long intake routes</b></li>
+          </ul>
+        </article>
+
+        <article class="district reveal" style="--tint:#7a6ba8">
+          <div class="district__top">
+            <span class="district__id">District 02</span>
+            <span class="district__glyph" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                <path d="M16 4l11 6.5v11L16 28 5 21.5v-11z"/><path d="M16 12v8M12.5 14v4M19.5 14v4"/>
+              </svg>
+            </span>
+          </div>
+          <h3>The Brain Vault</h3>
+          <p>Research and command. It is the only site that accepts the Brain Citadel, and the furthest thing you own from the lungs.</p>
+          <ul class="facts">
+            <li><span>Bonus</span><b>+25% research</b></li>
+            <li><span>Cost</span><b>Citadel placement</b></li>
+          </ul>
+        </article>
+
+        <article class="district reveal" style="--tint:#a14a4a">
+          <div class="district__top">
+            <span class="district__id">District 03</span>
+            <span class="district__glyph" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M5 9h10M5 14h14M5 19h10"/><path d="M23 9v14"/><circle cx="23" cy="23" r="2.4"/>
+                <path d="M20 6h6v4h-6z"/>
+              </svg>
+            </span>
+          </div>
+          <h3>The Muscle Grid</h3>
+          <p>Protein output is amplified. Muscle plants turn surplus ATP into the biomass every new structure is built from.</p>
+          <ul class="facts">
+            <li><span>Bonus</span><b>+40% protein</b></li>
+            <li><span>Cost</span><b>Continuous ATP draw</b></li>
+          </ul>
+        </article>
+
+        <article class="district reveal" style="--tint:#8e6a72">
+          <div class="district__top">
+            <span class="district__id">Artery</span>
+            <span class="district__glyph" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M3 18c5-8 9 4 13-4s9 2 13-4"/><circle cx="3" cy="18" r="2"/><circle cx="29" cy="10" r="2"/>
+              </svg>
+            </span>
+          </div>
+          <h3>The Bloodstream</h3>
+          <p>The central artery runs the length of the body. Pipes laid along it move resources faster than anywhere else.</p>
+          <ul class="facts">
+            <li><span>Bonus</span><b>+25% pipe throughput</b></li>
+            <li><span>Cost</span><b>Nothing — use it</b></li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ————————————————————————————— AGES ————————————————————————————— -->
+  <section class="section" id="ages">
+    <div class="wrap">
+      <header class="head reveal">
+        <p class="kicker"><span>05</span>Ages</p>
+        <h2 class="h2">The host changes the rules five times.</h2>
+        <p class="lead">
+          The difficulty curve is biological, not numeric. Each age rewrites intake, demand and
+          the crises you have to plan around.
+        </p>
+      </header>
+
+      <ol class="ages">
+        <li class="age reveal">
+          <div class="age__when"><span class="age__days">Days 1–3</span><span class="age__name">Infancy</span></div>
+          <p class="age__copy">One mitochondrion, one intake pair, one pipe. The first breath is also the first budget.</p>
+          <p class="age__crisis"><span>Crisis</span> Growth Spurt</p>
+        </li>
+        <li class="age reveal">
+          <div class="age__when"><span class="age__days">Days 4–8</span><span class="age__name">Childhood</span></div>
+          <p class="age__copy">Growth outruns income. Habitats raise the ceiling, population raises appetite, and the first depot decides the trade.</p>
+          <p class="age__crisis"><span>Crisis</span> Heat Stress</p>
+        </li>
+        <li class="age reveal">
+          <div class="age__when"><span class="age__days">Days 9–14</span><span class="age__name">Puberty</span></div>
+          <p class="age__copy">Hormone storms spike demand while insulin resistance halves glucose intake. Buffers stop being optional.</p>
+          <p class="age__crisis"><span>Crisis</span> Hormone Storm · Insulin Resistance</p>
+        </li>
+        <li class="age reveal">
+          <div class="age__when"><span class="age__days">Days 15–20</span><span class="age__name">Marathon Training</span></div>
+          <p class="age__copy">Sustained ATP demand with no let-up. Ketone generators and lipid reserves carry what mitochondria cannot.</p>
+          <p class="age__crisis"><span>Crisis</span> Training Block</p>
+        </li>
+        <li class="age reveal">
+          <div class="age__when"><span class="age__days">Days 21–27</span><span class="age__name">Winter Infection</span></div>
+          <p class="age__copy">Lactate floods the network and immune upkeep drains the grid. Vents, fermenters and barracks decide the ending.</p>
+          <p class="age__crisis"><span>Crisis</span> Infection · Fever</p>
+        </li>
+      </ol>
+
+      <div class="runbar reveal">
+        <p class="runbar__label">A full run</p>
+        <div class="runbar__track" aria-hidden="true">
+          <span style="--w:11%;--c:#6fa8c9"></span>
+          <span style="--w:18%;--c:#7fc7b4"></span>
+          <span style="--w:22%;--c:#caa24c"></span>
+          <span style="--w:22%;--c:#c96a6a"></span>
+          <span style="--w:27%;--c:#a85f80"></span>
+        </div>
+        <p class="runbar__meta">27 days · about 18 minutes at 1× · four host profiles change the start</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ————————————————————————————— CONTROLS ————————————————————————————— -->
+  <section class="section section--deep" id="controls">
+    <div class="wrap controls">
+      <div class="controls__copy reveal">
+        <p class="kicker"><span>06</span>Controls</p>
+        <h2 class="h2">Building in thirty seconds.</h2>
+        <p class="lead">
+          Nine inputs cover the whole interface. Drag a pipe run, drop a generator on it, and the
+          colony starts breathing. The field manual is inside the game.
+        </p>
+        <a class="btn btn--ghost" href="game/index.html">Open the game</a>
+      </div>
+
+      <ul class="keys reveal">
+        <li><kbd>Left-drag</kbd><span>Pan or lay a pipe run</span></li>
+        <li><kbd>Wheel</kbd><span>Zoom the grid</span></li>
+        <li><kbd>B</kbd><span>Build menu</span></li>
+        <li><kbd>Space</kbd><span>Pause / resume</span></li>
+        <li><kbd>C · V</kbd><span>Copy and paste a layout</span></li>
+        <li><kbd>Arrows + Enter</kbd><span>Place with the keyboard</span></li>
+        <li><kbd>Del</kbd><span>Demolish selection</span></li>
+        <li><kbd>Esc</kbd><span>Cancel placement</span></li>
+        <li><kbd>1× 2× 4×</kbd><span>Simulation speed</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ————————————————————————————— CTA ————————————————————————————— -->
+  <section class="cta">
+    <div class="cta__glow" aria-hidden="true"></div>
+    <div class="wrap cta__inner reveal">
+      <p class="kicker kicker--center"><span>07</span>Colony administration</p>
+      <h2 class="cta__title">Start with one mitochondrion.</h2>
+      <p class="cta__copy">
+        Three days of infancy, twenty-seven days of host. No install, no account, no network
+        connection required — the save lives in your browser.
+      </p>
+      <div class="actions actions--center">
+        <a class="btn btn--primary btn--lg" href="game/index.html">Play SokeriColony</a>
+        <a class="btn btn--ghost btn--lg" href="game/?demo=1">Load the demo colony</a>
+      </div>
+      <p class="cta__note">21 structures · 14 technologies · 5 ages · 4 host profiles · seeded runs</p>
     </div>
   </section>
 
@@ -506,15 +441,18 @@
 <footer class="footer">
   <div class="wrap footer__inner">
     <div class="footer__brand">
-      <a class="wordmark" href="#top">SokeriColony</a>
+      <a class="wordmark" href="#top">
+        <span class="wordmark__mark" aria-hidden="true"></span>
+        <span class="wordmark__text">SokeriColony</span>
+      </a>
       <p>Built for the browser. Simulation, not medicine.</p>
     </div>
 
     <nav class="footer__links" aria-label="Footer">
-      <a href="#systems">Systems</a>
-      <a href="#regions">Regions</a>
+      <a href="#loop">The loop</a>
+      <a href="#structures">Structures</a>
+      <a href="#districts">Districts</a>
       <a href="#ages">Ages</a>
-      <a href="#manual">Manual</a>
       <a href="https://github.com/ErdalBirinci/SokeriColony" rel="noopener">Source on GitHub</a>
     </nav>
 
@@ -551,24 +489,6 @@
     });
   }
 
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var items = document.querySelectorAll(".reveal");
-
-  if (reduce || !("IntersectionObserver" in window)) {
-    for (var i = 0; i < items.length; i++) items[i].classList.add("is-in");
-  } else {
-    var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-in");
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
-
-    for (var j = 0; j < items.length; j++) observer.observe(items[j]);
-  }
-
   var nav = document.getElementById("nav");
   var ticking = false;
 
@@ -583,6 +503,59 @@
 
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
+
+  // Structure catalogue filter.
+  var filter = document.getElementById("filter");
+  var catalogue = document.getElementById("catalogue");
+  var note = document.getElementById("catalogueNote");
+
+  if (filter && catalogue) {
+    var units = catalogue.querySelectorAll(".unit");
+    var chips = filter.querySelectorAll(".chip");
+
+    filter.addEventListener("click", function (event) {
+      var chip = event.target.closest(".chip");
+      if (!chip) return;
+      var want = chip.getAttribute("data-filter");
+      var shown = 0;
+
+      for (var i = 0; i < chips.length; i++) {
+        var on = chips[i] === chip;
+        chips[i].classList.toggle("is-active", on);
+        chips[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+
+      for (var j = 0; j < units.length; j++) {
+        var match = want === "all" || units[j].getAttribute("data-cat") === want;
+        units[j].hidden = !match;
+        if (match) shown++;
+      }
+
+      if (note) {
+        note.textContent = want === "all"
+          ? "Showing all " + shown + " structures."
+          : "Showing " + shown + " " + chip.textContent.trim().toLowerCase() + " structures.";
+      }
+    });
+  }
+
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var items = document.querySelectorAll(".reveal");
+
+  if (reduce || !("IntersectionObserver" in window)) {
+    for (var i = 0; i < items.length; i++) items[i].classList.add("is-in");
+  } else {
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-in");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.05 });
+
+    for (var k = 0; k < items.length; k++) observer.observe(items[k]);
+  }
 
   var year = document.getElementById("year");
   if (year) year.textContent = String(new Date().getFullYear());

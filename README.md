@@ -111,7 +111,7 @@ Sound, reduced motion and a colour-blind-safe palette, stored locally rather tha
 
 ### Landing page
 
-A light, editorial landing page introduces the project; the game itself is a dark medical instrument panel.
+The landing page uses the game's own language: a live colony window, the resource ticker, the three-move loop, the full 21-structure catalogue (filterable), the four districts and the five-age run — all before you press Play.
 
 ![Landing hero](assets/screenshots/landing-hero.png)
 
@@ -304,11 +304,11 @@ Saves are JSON snapshots in IndexedDB (`sokeriColony` database, `saves` store) w
 ## Architecture
 
 ```
-index.html                  landing page (static, light, editorial)
+index.html                  landing page (static, dark, game-first)
 assets/
-  landing.css               landing styles
-  hero.jpg                  generated hero art
-  region-*.jpg              generated region art
+  landing.css               landing styles (dark HUD)
+  hero.jpg                  unused legacy hero art
+  region-*.jpg              unused legacy region art
   screenshots/              documentation screenshots
 game/
   index.html                game shell (HUD, rail, inspector, modals)

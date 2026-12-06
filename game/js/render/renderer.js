@@ -612,16 +612,28 @@ export class Renderer {
     // Icon badge.
     this.drawBadge(ctx, def.glyph, cx, cy - h - tierLift - 4, 9.5, accent, stalled);
 
-    // A partial-throughput arc is a warning, not decoration: only show it when
-    // the structure is actually starving, and keep it on the foundation rim.
+    // Starvation reads as a pulsing strip along the foundation's front edges,
+    // so it hugs the building instead of floating across the facade.
     if (bd.efficiency !== undefined && !stalled && bd.efficiency < 0.6) {
       const eff = Math.max(0, Math.min(1, bd.efficiency || 0));
-      const r = 14 + def.w * 3;
+      const warm = eff > 0.4;
+      const pulse = 0.45 + 0.22 * Math.sin(t * 3.2 + bd.x);
       ctx.save();
-      ctx.strokeStyle = eff > 0.5 ? 'rgba(245, 194, 107, 0.75)' : 'rgba(251, 113, 133, 0.85)';
-      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = warm ? `rgba(245, 194, 107, ${pulse})` : `rgba(251, 113, 133, ${pulse + 0.2})`;
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 3, r, r * 0.5, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * eff);
+      ctx.moveTo(left.x, left.y);
+      ctx.lineTo(front.x, front.y);
+      ctx.lineTo(right.x, right.y);
+      ctx.stroke();
+      ctx.strokeStyle = warm ? 'rgba(255, 226, 170, 0.9)' : 'rgba(255, 190, 200, 0.9)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(left.x, left.y);
+      ctx.lineTo(front.x, front.y);
+      ctx.lineTo(right.x, right.y);
       ctx.stroke();
       ctx.restore();
     }

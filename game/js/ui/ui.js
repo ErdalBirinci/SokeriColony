@@ -46,6 +46,8 @@ export class UI {
       buildList: document.getElementById('build-list'),
       catTabs: document.getElementById('cat-tabs'),
       inspector: document.getElementById('inspector'),
+      topbar: document.getElementById('topbar'),
+      buildbar: document.getElementById('buildbar'),
       logFeed: document.getElementById('log-feed'),
       crisisStrip: document.getElementById('crisis-strip'),
       toasts: document.getElementById('toast-stack'),
@@ -161,6 +163,15 @@ export class UI {
       if (action === 'power') this.game.toggleSelectedPower();
       if (action === 'demolish') this.game.demolishSelected();
     });
+
+    // The phone inspector has to live between the header and the build sheet,
+    // and both of those change height with wrapping, tabs and safe areas.
+    window.addEventListener('resize', () => this.placeInspector());
+    if (window.ResizeObserver) {
+      this.hudObserver = new ResizeObserver(() => this.placeInspector());
+      this.hudObserver.observe(this.el.topbar);
+      this.hudObserver.observe(this.el.buildbar);
+    }
 
     this.el.modals.addEventListener('click', (e) => {
       if (e.target === this.el.modals) {
@@ -330,7 +341,9 @@ export class UI {
       this.lastInspectorKey = '';
       return;
     }
+    const wasHidden = this.el.inspector.hidden;
     this.el.inspector.hidden = false;
+    if (wasHidden) this.placeInspector();
     if (key !== this.lastInspectorKey) {
       this.lastInspectorKey = key;
       const b = state.buildings.find((x) => x.uid === uid);
@@ -341,6 +354,20 @@ export class UI {
       this.el.inspector.innerHTML = this.buildingHtml(state, b);
     }
     this.updateInspectorValues();
+  }
+
+  placeInspector() {
+    const el = this.el?.inspector;
+    if (!el) return;
+    if (window.innerWidth > 620) {
+      el.style.removeProperty('--insp-top');
+      el.style.removeProperty('--insp-max');
+      return;
+    }
+    const top = Math.round(this.el.topbar.getBoundingClientRect().bottom + 10);
+    const sheetTop = Math.round(this.el.buildbar.getBoundingClientRect().top - 10);
+    el.style.setProperty('--insp-top', `${top}px`);
+    el.style.setProperty('--insp-max', `${Math.max(0, sheetTop - top)}px`);
   }
 
   buildingHtml(state, b) {

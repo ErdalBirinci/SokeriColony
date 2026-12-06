@@ -388,5 +388,21 @@ a:focus-visible, [tabindex]:focus-visible, .build-item:focus-visible, .foot-btn:
   .build-item { flex: 1 0 calc(50% - 6px); min-width: 0; max-width: none; }
   #buildbar { height: auto; max-height: 48vh; }
   .panel-foot { flex-wrap: wrap; }
-  #inspector { width: calc(100% - 20px); left: 10px; right: 10px; }
+  /* The selected structure's card stays in the free band between the header
+     and the build sheet; placeInspector() supplies the measured bounds. */
+  #inspector {
+    top: var(--insp-top, 111px);
+    width: calc(100% - 20px);
+    left: 10px;
+    right: 10px;
+    max-height: var(--insp-max, 40vh);
+  }
+  /* Scrolling a tall card must not take the close button out of reach. */
+  #inspector .insp-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: rgba(24, 16, 20, 0.97);
+    border-radius: 15px 15px 0 0;
+  }
 }

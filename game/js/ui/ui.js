@@ -6,7 +6,7 @@ import {
 import { project } from '../render/iso.js';
 import { costOf, canAfford, regionAtCell, tileAt } from '../core/state.js';
 import { activeCrises, nextCrises, depotCapacity } from '../core/sim.js';
-import { portsConnected } from '../core/logistics.js';
+import { portsConnected, liveCirculation } from '../core/logistics.js';
 import { listSlots, describeSlot, SLOT_IDS } from '../core/save.js';
 import {
   TUTORIAL_STEPS, TUTORIAL_LENGTH, stepAt, stepIndex, stepComplete, parseAction, tutorialProgress,
@@ -481,57 +481,12 @@ export class UI {
   }
 
   /**
-   * The pipe component the colony actually runs on: the largest connected run.
-   * A stray island of pipe is not circulation, and a tap on it does nothing.
-   */
-  mainNetwork(state) {
-    const W = state.map.w;
-    const H = state.map.h;
-    const cells = Object.keys(state.pipes).map(Number);
-    const comp = new Int32Array(W * H).fill(-1);
-    const queue = new Int32Array(cells.length || 1);
-    let count = 0;
-    let main = -1;
-    let size = 0;
-    for (const start of cells) {
-      if (comp[start] !== -1) continue;
-      const id = count++;
-      let head = 0;
-      let tail = 0;
-      let here = 0;
-      queue[tail++] = start;
-      comp[start] = id;
-      while (head < tail) {
-        const i = queue[head++];
-        here++;
-        const x = i % W;
-        const y = (i - x) / W;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = x + dx;
-          const ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-          const n = ny * W + nx;
-          if (state.pipes[n] !== undefined && comp[n] === -1) {
-            comp[n] = id;
-            queue[tail++] = n;
-          }
-        }
-      }
-      if (here > size) {
-        size = here;
-        main = id;
-      }
-    }
-    return { comp, main, size };
-  }
-
-  /**
    * How many new segments separate each reachable tile from the circulation:
    * `dist` is the run still to lay, `prev` walks back to a live pipe. A tile
    * stays at -1 when no pipe can get there (airway, scar, structure in the way,
    * or a tap tile the structure itself will occupy).
    */
-  pipeReach(state, net, occupied, avoidTile) {
+  pipeReach(state, live, occupied, avoidTile) {
     const W = state.map.w;
     const H = state.map.h;
     const dist = new Int32Array(W * H).fill(-1);
@@ -539,12 +494,9 @@ export class UI {
     const queue = new Int32Array(W * H);
     let head = 0;
     let tail = 0;
-    if (net.size) {
-      for (const i of Object.keys(state.pipes).map(Number)) {
-        if (net.comp[i] !== net.main) continue;
-        dist[i] = 0;
-        queue[tail++] = i;
-      }
+    for (const i of live) {
+      dist[i] = 0;
+      queue[tail++] = i;
     }
     while (head < tail) {
       const i = queue[head++];
@@ -600,8 +552,8 @@ export class UI {
         for (let x = b.x; x < b.x + (d.w || 1); x++) occupied.add(y * W + x);
       }
     }
-    const net = this.mainNetwork(s);
-    const { dist, prev } = this.pipeReach(s, net, occupied, want);
+    const live = liveCirculation(s);
+    const { dist, prev } = this.pipeReach(s, live, occupied, want);
     let best = null;
     let bestRun = Infinity;
     let bestScore = Infinity;
@@ -621,7 +573,7 @@ export class UI {
           if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
           const n = ny * W + nx;
           if (s.pipes[n] !== undefined) {
-            if (net.size && net.comp[n] === net.main) {
+            if (live.has(n)) {
               run = 0;
               from = n;
               break;

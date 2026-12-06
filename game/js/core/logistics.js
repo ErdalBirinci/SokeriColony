@@ -200,6 +200,54 @@ export function portsConnected(state, b) {
   return false;
 }
 
+/**
+ * The pipe run the colony actually lives on: the connected component a working
+ * Glucose Pump sits on. Glucose enters the network there, so an island of pipe
+ * with no intake on it carries nothing and is not circulation. Falls back to
+ * the largest component only when no pump is connected at all.
+ * Returns a Set of pipe cell indices.
+ */
+export function liveCirculation(state) {
+  const pipes = state.pipes || {};
+  const W = state.map.w;
+  const H = state.map.h;
+  const intake = new Set();
+  for (const b of state.buildings || []) {
+    if (b.id !== 'glucose_pump' || b.on === false) continue;
+    for (const p of portCells(state, b)) if (pipes[p.i] !== undefined) intake.add(p.i);
+  }
+  const seen = new Set();
+  let largest = null;
+  let fed = null;
+  for (const key of Object.keys(pipes)) {
+    const start = Number(key);
+    if (seen.has(start)) continue;
+    const comp = new Set([start]);
+    const stack = [start];
+    seen.add(start);
+    let hasIntake = false;
+    while (stack.length) {
+      const i = stack.pop();
+      if (intake.has(i)) hasIntake = true;
+      const x = i % W;
+      const y = (i - x) / W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const n = ny * W + nx;
+        if (pipes[n] === undefined || seen.has(n)) continue;
+        seen.add(n);
+        comp.add(n);
+        stack.push(n);
+      }
+    }
+    if (!largest || comp.size > largest.size) largest = comp;
+    if (hasIntake && (!fed || comp.size > fed.size)) fed = comp;
+  }
+  return fed || largest || new Set();
+}
+
 export function injectGlobal(state, res, amount) {
   const keys = Object.keys(state.pipes).map(Number).sort((a, b) => a - b);
   if (!keys.length) return 0;

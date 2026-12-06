@@ -1,6 +1,20 @@
 import { STRUCTURE } from '../core/content.js';
+import { portCells } from '../core/io.js';
+import { liveCirculation } from '../core/logistics.js';
 
 const count = (s, id) => (s.buildingCounts && s.buildingCounts[id]) || 0;
+
+/** Glucose pumps whose ports touch the live circulation, not a stray pipe. */
+function pumpsOnCirculation(s) {
+  const live = liveCirculation(s);
+  if (!live.size) return 0;
+  let onNet = 0;
+  for (const b of s.buildings || []) {
+    if (b.id !== 'glucose_pump' || b.on === false) continue;
+    if (portCells(s, b).some((p) => live.has(p.i))) onNet++;
+  }
+  return onNet;
+}
 
 /**
  * The guided start.
@@ -83,13 +97,15 @@ export const TUTORIAL_STEPS = [
     id: 'intake',
     title: 'Draw glucose from the host',
     body:
-      'A Glucose Pump anchors to a capillary tile and pulls glucose into your network. One pump is enough for the starting colony, but not once you add generators.',
+      'A Glucose Pump anchors to a capillary tile and pulls glucose into your network through the pipes that touch it. Beside dead pipe — or no pipe at all — it produces nothing. One pump is enough for the starting colony, but not once you add generators.',
     why: 'Intake is the top of the whole chain. If glucose stops arriving, everything below it stops too.',
-    task: 'Build a second Glucose Pump on the capillary the ring marks. If it is not on your circulation yet, lay the dashed pipe run first.',
+    task: 'Build a second Glucose Pump on the ringed capillary so it touches a live pipe. If that tile is not on the circulation yet, lay the dashed run first.',
     target: '#build-list',
     tile: 'capillary',
     action: 'build:glucose_pump',
-    check: (s) => count(s, 'glucose_pump') >= 2,
+    // Both pumps have to sit on the pump-fed circulation: a second pump built
+    // off the network is dead weight and must not clear the lesson.
+    check: (s) => count(s, 'glucose_pump') >= 2 && pumpsOnCirculation(s) >= 2,
   },
   {
     id: 'generator',

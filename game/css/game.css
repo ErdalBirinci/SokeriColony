@@ -762,15 +762,21 @@ kbd {
   #logbar { width: min(560px, calc(100% - 620px)); }
 }
 @media (max-width: 1000px) {
-  #topbar { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 10px; }
+  #topbar { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 8px 10px; }
   .brand-text small { display: none; }
   .vitals { order: 3; }
   .resources { order: 4; width: 100%; margin-left: 0; flex-wrap: wrap; }
-  #buildbar { top: auto; bottom: 10px; left: 10px; right: 10px; width: auto; height: 208px; }
-  #inspector { top: 118px; right: 10px; width: 270px; max-height: 42vh; }
+  #buildbar { top: auto; bottom: 10px; left: 10px; right: 10px; width: auto; height: 244px; }
+  #inspector { top: 132px; right: 10px; width: 264px; max-height: 40vh; }
   #logbar { display: none; }
-  .build-list { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
-  .build-item { min-width: 190px; }
+  .panel-head { padding: 7px 12px 6px; }
+  .cat-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; gap: 2px; }
+  .cat-tabs button { flex: none; }
+  .build-list { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 6px 8px; min-height: 92px; }
+  .build-item { min-width: 172px; max-width: 172px; }
+  .readout { display: none; }
+  .panel-foot { padding: 5px; }
+  .foot-btn { padding: 5px 7px; font-size: 8.5px; }
   .modal { max-height: calc(100vh - 20px); }
   .manual-grid { grid-template-columns: 1fr; }
 }

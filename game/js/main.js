@@ -81,7 +81,7 @@ const game = {
     saveSettings(this.settings);
     applySettings(this.settings);
     if (key === 'sound') this.audio.setEnabled(value);
-    if (key === 'tutorialDone') this.ui.lastTutorialKey = '';
+    if (key === 'tutorialDone' || key === 'tutorialStep') this.ui.tourKey = '';
     this.ui.sync();
   },
 
@@ -528,6 +528,67 @@ const game = {
     return state;
   },
 
+  /* ---------- first run ---------- */
+
+  showStart(hasSave) {
+    const el = document.getElementById('start');
+    if (!el) return;
+    const cont = document.getElementById('start-continue');
+    if (cont) {
+      cont.hidden = !hasSave;
+      cont.classList.toggle('primary', !!hasSave);
+    }
+    const tut = document.getElementById('start-tutorial');
+    if (tut) tut.classList.toggle('primary', !hasSave);
+    const actions = el.querySelector('.start-actions');
+    if (actions) actions.classList.toggle('has-save', !!hasSave);
+    this.paused = true;
+    el.hidden = false;
+    const first = document.getElementById(hasSave ? 'start-continue' : 'start-tutorial');
+    if (first) window.setTimeout(() => first.focus({ preventScroll: true }), 80);
+  },
+
+  hideStart() {
+    const el = document.getElementById('start');
+    if (el) el.hidden = true;
+  },
+
+  chooseStart(mode) {
+    this.frontDoor = false;
+    this.hideStart();
+    if (mode === 'tutorial') {
+      // Step first: turning the tour on while it still sits on the last lesson
+      // would complete it instantly.
+      this.setSetting('tutorialStep', 0);
+      this.setSetting('tutorialDone', false);
+      this.ui.tourKey = '';
+      this.newGame('');
+      this.ui.syncTour();
+      this.ui.toast('Guided start, lesson 1. Follow the card at the top.', 'info');
+      this.flushEraBriefing();
+      return;
+    }
+    if (mode === 'free') {
+      this.setSetting('tutorialDone', true);
+      this.newGame('');
+      this.ui.sync();
+      this.ui.toast('Free run. The field manual lives under ?.', 'info');
+      this.flushEraBriefing();
+      return;
+    }
+    // Continue: the autosave is already loaded and paused.
+    this.ui.tourKey = '';
+    this.ui.sync();
+    this.flushEraBriefing();
+  },
+
+  /** The opening age briefing waits behind the start screen. */
+  flushEraBriefing() {
+    if (!this.ui || !this.ui.pendingEra) return;
+    this.pauseForModal();
+    this.ui.openModal('era');
+  },
+
   /* ---------- exchange ---------- */
 
   download(filename, data) {
@@ -610,7 +671,12 @@ async function boot() {
   const seedParam = params.get('seed');
   const demo = params.get('demo') === '1';
   const daily = params.get('daily') === '1';
+  const forceTutorial = params.get('tutorial') === '1';
+  const fresh = params.get('new') === '1';
   const traitParam = params.get('trait');
+  // Modes that already know which colony to open skip the start screen.
+  let direct = demo || daily || fresh || !!seedParam;
+  let resumable = false;
 
   if (demo) {
     const state = newStateFromSeed(20260214);
@@ -622,7 +688,7 @@ async function boot() {
     game.speed = 1;
   } else if (daily) {
     game.newGame(`daily-${new Date().toISOString().slice(0, 10)}`, traitParam || 'balanced');
-  } else if (params.get('new') === '1' || seedParam) {
+  } else if (fresh || seedParam) {
     game.newGame(seedParam || '', traitParam || 'balanced');
   } else {
     const autos = await loadSlot('auto').catch(() => ({ ok: false }));
@@ -630,11 +696,15 @@ async function boot() {
       game.state = autos.state;
       game.paused = true;
       game.speed = 1;
+      resumable = true;
     } else {
       game.newGame('', traitParam || 'balanced');
     }
   }
 
+  game.demo = demo;
+  // True until the player picks a mode: the first age briefing waits for that.
+  game.frontDoor = !direct || forceTutorial;
   game.ui = new UI(game);
   game.ui.mount();
   game.ui.renderBuildList();
@@ -655,6 +725,17 @@ async function boot() {
   setTimeout(() => {
     bootEl.hidden = true;
   }, 550);
+
+  // The front door: tutorial, free run, or the colony already in this browser.
+  const onStart = (id, mode) => document.getElementById(id)?.addEventListener('click', () => game.chooseStart(mode));
+  onStart('start-tutorial', 'tutorial');
+  onStart('start-free', 'free');
+  onStart('start-continue', 'continue');
+  if (forceTutorial) {
+    game.chooseStart('tutorial');
+  } else if (!direct) {
+    game.showStart(resumable);
+  }
 
   // Demo scenes let screenshots show a mature colony without player input.
   if (demo) {
@@ -742,6 +823,8 @@ window.addEventListener('keydown', (e) => {
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) keys.add(k);
   const modals = document.getElementById('modals');
   if (modals && !modals.hidden) return;
+  const start = document.getElementById('start');
+  if (start && !start.hidden) return;
 
   const arrows = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] };
   if (arrows[k] && (game.buildId || game.demolishMode)) {

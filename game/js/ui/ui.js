@@ -7,7 +7,9 @@ import { costOf, canAfford, regionAtCell, tileAt } from '../core/state.js';
 import { activeCrises, nextCrises, depotCapacity } from '../core/sim.js';
 import { portsConnected } from '../core/logistics.js';
 import { listSlots, describeSlot, SLOT_IDS } from '../core/save.js';
-import { TUTORIAL_STEPS, tutorialProgress } from './tutorial.js';
+import {
+  TUTORIAL_STEPS, TUTORIAL_LENGTH, stepAt, stepIndex, stepComplete, parseAction, tutorialProgress,
+} from './tutorial.js';
 
 const fmt = (n, d = 1) => {
   if (!Number.isFinite(n)) return '0';
@@ -33,6 +35,9 @@ export class UI {
     this.lastInspectorUid = null;
     this.lastCoachKey = '';
     this.coachDismissed = new Set();
+    this.tourKey = '';
+    this.highlightTimer = null;
+    this.advancing = false;
   }
 
   mount() {
@@ -71,7 +76,8 @@ export class UI {
       btnDemolish: document.getElementById('btn-demolish'),
       readout: document.getElementById('metabolic-readout'),
       boot: document.getElementById('boot'),
-      tutorial: document.getElementById('tutorial'),
+      tour: document.getElementById('tour'),
+      tourRing: document.getElementById('tour-ring'),
       bpCopy: document.getElementById('btn-bp-copy'),
       bpPaste: document.getElementById('btn-bp-paste'),
       bpInfo: document.getElementById('bp-info'),
@@ -154,8 +160,14 @@ export class UI {
       this.el.coach.hidden = true;
       this.lastCoachKey = '';
     });
-    this.el.tutorial.addEventListener('click', (e) => {
-      if (e.target.closest('[data-action="skip-tutorial"]')) this.game.setSetting('tutorialDone', true);
+    this.el.tour.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-action]');
+      if (!act) return;
+      const a = act.dataset.action;
+      if (a === 'tour-next') this.advanceTour(true);
+      else if (a === 'tour-show') this.showStep();
+      else if (a === 'tour-highlight') this.highlight(this.currentStep()?.target);
+      else if (a === 'tour-end') this.endTour();
     });
     this.el.modals.addEventListener('change', (e) => {
       if (e.target.id !== 'import-file') return;
@@ -199,7 +211,10 @@ export class UI {
 
     // The phone inspector has to live between the header and the build sheet,
     // and both of those change height with wrapping, tabs and safe areas.
-    window.addEventListener('resize', () => this.placeInspector());
+    window.addEventListener('resize', () => {
+      this.placeInspector();
+      this.clearHighlight();
+    });
     if (window.ResizeObserver) {
       this.hudObserver = new ResizeObserver(() => this.placeInspector());
       this.hudObserver.observe(this.el.topbar);
@@ -230,6 +245,8 @@ export class UI {
         this.trapModalFocus(e);
         return;
       }
+      const startEl = document.getElementById('start');
+      if (startEl && !startEl.hidden) return;
       if (k === 'escape') {
         if (this.modalKind && this.modalKind !== 'era' && this.modalKind !== 'end') this.closeModal();
         else if (this.game.buildId || this.game.demolishMode) this.game.cancelBuild();
@@ -290,31 +307,166 @@ export class UI {
     this.syncCoach();
     this.syncLog();
     this.syncCrisis();
-    this.renderTutorial();
+    this.syncTour();
     this.syncBlueprint();
     this.syncSound();
     this.consumeMessages();
   }
 
-  renderTutorial() {
-    const el = this.el.tutorial;
+  /* ---------- guided start ---------- */
+
+  /** The tour runs until the player finishes or ends it. Demo scenes skip it. */
+  tourActive() {
+    const g = this.game;
+    if (!g || !g.state || g.demo) return false;
+    return !g.settings.tutorialDone;
+  }
+
+  currentStep() {
+    return stepAt(stepIndex(this.game.settings));
+  }
+
+  syncTour() {
+    const el = this.el.tour;
     if (!el) return;
-    const p = tutorialProgress(this.game.state);
-    const hidden = p.complete || this.game.settings.tutorialDone;
-    el.hidden = hidden;
-    if (hidden) return;
-    const key = `${p.index}`;
-    if (key === this.lastTutorialKey) return;
-    this.lastTutorialKey = key;
-    const dots = TUTORIAL_STEPS.map((s, i) => `<i class="${i < p.index ? 'done' : i === p.index ? 'now' : ''}"></i>`).join('');
-    el.innerHTML = `
-      <div class="tut-head">
-        <span>Field training ${p.index + 1}/${p.total}</span>
-        <button type="button" class="tut-skip" data-action="skip-tutorial">Skip</button>
-      </div>
-      <b>${p.step.title}</b>
-      <p>${p.step.body}</p>
-      <div class="tut-dots">${dots}</div>`;
+    // Toasts move out of the lesson card's way while the tour is on.
+    document.documentElement.classList.toggle('tour-on', this.tourActive());
+    if (!this.tourActive()) {
+      if (!el.hidden) el.hidden = true;
+      this.clearHighlight();
+      this.tourKey = '';
+      return;
+    }
+    const i = stepIndex(this.game.settings);
+    if (i >= TUTORIAL_LENGTH) {
+      this.completeTour();
+      return;
+    }
+    const step = TUTORIAL_STEPS[i];
+    const key = `${i}:${step.id}`;
+    if (key !== this.tourKey) {
+      this.tourKey = key;
+      const dots = TUTORIAL_STEPS.map((s, n) => `<i class="${n < i ? 'done' : n === i ? 'now' : ''}"></i>`).join('');
+      el.innerHTML = `
+        <div class="tour-top">
+          <span>Guided start <b>${i + 1}/${TUTORIAL_LENGTH}</b></span>
+          <span class="tour-dots" aria-hidden="true">${dots}</span>
+          <button type="button" class="tour-close" data-action="tour-end">End tour</button>
+        </div>
+        <h3>${escapeHtml(step.title)}</h3>
+        <p class="tour-body">${escapeHtml(step.body)}</p>
+        <p class="tour-why">${escapeHtml(step.why || '')}</p>
+        <p class="tour-task"><b>Your move</b><span>${escapeHtml(step.task)}</span></p>
+        <div class="tour-actions">
+          ${step.action ? '<button type="button" class="btn primary" data-action="tour-show">Show me</button>' : ''}
+          ${step.manual ? '<button type="button" class="btn primary" data-action="tour-next">Continue</button>' : '<span class="tour-hint">Clear the task to move on</span>'}
+          ${step.target && !step.action ? '<button type="button" class="btn" data-action="tour-highlight">Point it out</button>' : ''}
+          <span class="spacer"></span>
+          ${step.manual ? '' : '<button type="button" class="btn small" data-action="tour-next">Skip lesson</button>'}
+        </div>`;
+      el.hidden = false;
+      // On a phone the open rail leaves no map to build on, so build lessons
+      // start with the sheet folded; "Show me" unfolds it again.
+      if (step.action && step.action.startsWith('build') && window.matchMedia('(max-width: 620px)').matches) {
+        const bar = this.el.buildbar;
+        if (bar && !bar.classList.contains('peek')) this.toggleSheet();
+      }
+      this.announce(`Lesson ${i + 1} of ${TUTORIAL_LENGTH}. ${step.title}`);
+    }
+    if (!step.manual && stepComplete(step, this.game.state, this.game)) this.advanceTour();
+  }
+
+  advanceTour(silent = false) {
+    if (this.advancing) return;
+    this.advancing = true;
+    const next = stepIndex(this.game.settings) + 1;
+    this.clearHighlight();
+    if (next >= TUTORIAL_LENGTH) {
+      this.advancing = false;
+      this.completeTour();
+      return;
+    }
+    this.tourKey = '';
+    this.game.setSetting('tutorialStep', next);
+    if (!silent) this.toast(`Lesson cleared. Next: ${TUTORIAL_STEPS[next].title}.`, 'good');
+    this.syncTour();
+    this.advancing = false;
+  }
+
+  completeTour() {
+    if (this.game.settings.tutorialDone) return;
+    this.game.setSetting('tutorialDone', true);
+    this.game.setSetting('tutorialStep', TUTORIAL_LENGTH);
+    if (this.el.tour) this.el.tour.hidden = true;
+    this.clearHighlight();
+    this.openModal('graduation');
+    this.announce('Guided start complete.');
+  }
+
+  endTour() {
+    this.game.setSetting('tutorialDone', true);
+    if (this.el.tour) this.el.tour.hidden = true;
+    this.clearHighlight();
+    this.toast('Guided start ended. The field manual is under ? any time.', 'warn');
+  }
+
+  restartTour() {
+    if (this.modalKind) this.closeModal();
+    // Step first: the tour must not wake up on the final lesson.
+    this.game.setSetting('tutorialStep', 0);
+    this.game.setSetting('tutorialDone', false);
+    this.tourKey = '';
+    this.syncTour();
+    this.toast('Guided start restarted at lesson 1.', 'good');
+  }
+
+  /** "Show me" arms the build or opens the panel the lesson is about. */
+  showStep() {
+    const step = this.currentStep();
+    if (!step) return;
+    const act = parseAction(step.action);
+    if (act && act.kind === 'build') {
+      this.cat = act.def.cat;
+      for (const tab of this.el.catTabs.children) tab.classList.toggle('on', tab.dataset.cat === this.cat);
+      this.renderBuildList();
+      this.game.beginBuild(act.id);
+      this.toast(`${act.def.name} armed. Click the map to place it.`, 'info');
+      if (step.target) this.highlight(step.target);
+      return;
+    }
+    if (act && act.kind === 'open') {
+      this.openModal(act.arg);
+      return;
+    }
+    if (act && act.kind === 'speed') this.game.setSpeed(Number(act.arg) || 1);
+    if (step.target) this.highlight(step.target);
+  }
+
+  /** A mint ring over a HUD element; it fades on its own. */
+  highlight(selector) {
+    if (!selector) return;
+    const target = document.querySelector(selector);
+    const ring = this.el.tourRing;
+    if (!target || !ring) return;
+    const bar = this.el.buildbar;
+    if (bar && bar.classList.contains('peek') && bar.contains(target)) this.toggleSheet();
+    const r = target.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    ring.style.left = `${r.left - 6}px`;
+    ring.style.top = `${r.top - 6}px`;
+    ring.style.width = `${r.width + 12}px`;
+    ring.style.height = `${r.height + 12}px`;
+    ring.hidden = false;
+    target.classList.add('tour-lit');
+    clearTimeout(this.highlightTimer);
+    this.highlightTimer = window.setTimeout(() => this.clearHighlight(), 4200);
+  }
+
+  clearHighlight() {
+    if (this.el && this.el.tourRing) this.el.tourRing.hidden = true;
+    document.querySelectorAll('.tour-lit').forEach((n) => n.classList.remove('tour-lit'));
+    clearTimeout(this.highlightTimer);
+    this.highlightTimer = null;
   }
 
   syncBlueprint() {
@@ -547,7 +699,8 @@ export class UI {
       this.pendingEra = m.era;
       this.game.audio?.chime();
       delete m.era;
-      if (this.game.started) {
+      // The start screen owns the first frame; the briefing opens after it.
+      if (this.game.started && !this.game.frontDoor) {
         this.game.pauseForModal();
         this.openModal('era');
       }
@@ -644,6 +797,12 @@ export class UI {
   syncCoach() {
     const el = this.el.coach;
     if (!el || !this.game.state) return;
+    // The lesson card already carries the same guidance.
+    if (this.tourActive()) {
+      if (!el.hidden) el.hidden = true;
+      this.lastCoachKey = '';
+      return;
+    }
     // The inspector already explains the selected structure; two overlapping
     // cards in the same band would hide each other. On phones the expanded
     // sheet carries the same training card, so the floating hint is only for
@@ -764,6 +923,7 @@ export class UI {
     if (kind === 'era') return this.eraModal();
     if (kind === 'end') return this.endModal();
     if (kind === 'blueprint') return this.blueprintModal();
+    if (kind === 'graduation') return this.graduationModal();
     return '';
   }
 
@@ -783,6 +943,7 @@ export class UI {
       <p class="manual-note">The simulation pauses while this menu is open, unless the age or outcome panel is showing.</p>
       <div class="slots">
         <div class="slot"><div><h3>Resume</h3><small>Return to the colony</small></div><div class="slot-actions"><button class="btn small primary" data-close>Resume</button></div></div>
+        <div class="slot"><div><h3>Guided start</h3><small>Replay the tutorial, lesson by lesson</small></div><div class="slot-actions"><button class="btn small" data-action="restart-tour">Replay tour</button></div></div>
         <div class="slot"><div><h3>Save and load</h3><small>Three named slots plus autosave</small></div><div class="slot-actions"><button class="btn small" data-action="open-saves">Open slots</button></div></div>
         <div class="slot"><div><h3>Technology</h3><small>${this.game.state.colony.research.toFixed(0)} research available</small></div><div class="slot-actions"><button class="btn small" data-action="open-tech">Research</button></div></div>
         <div class="slot"><div><h3>Objectives and forecast</h3><small>${AGES[this.game.state.era ?? 0].name}</small></div><div class="slot-actions"><button class="btn small" data-action="open-objectives">View</button></div></div>
@@ -866,37 +1027,150 @@ export class UI {
     return this.shell('objectives', 'Section 02', 'Objectives and forecast', body, `<button class="btn" data-close>Close</button>`);
   }
 
+  graduationModal() {
+    const rows = [
+      ['Connect first.', 'A structure only works through a pipe that touches one of its ports. Lay the pipe before you place the building.'],
+      ['Four things in balance.', 'Glucose and oxygen come in, ATP pays for everything, lactate has to go out. If one stops moving, look downstream of it.'],
+      ['Vent before ninety.', 'Above 90 pooled lactate every generator drops to 62% output. A sluice on a vessel tile is the cheapest insurance in the game.'],
+      ['Protein is the build budget.', 'Muscle Power Plants convert surplus ATP into protein, and work 40% harder in the Muscle Grid.'],
+      ['Read the diagnostics.', 'The metabolic readout under the rail shows ATP balance, oxygen intake and pooled lactate. The flow lens (L) shows which pipes are saturated.'],
+      ['Prepare in the quiet.', 'Objectives (O) lists what the current age wants and what is coming. Build for the next crisis, not the last one.'],
+    ];
+    const body = `<div class="era-modal">
+      <div class="grad-hero">
+        <div class="grad-badge" aria-hidden="true">✓</div>
+        <h1>You know the loop.</h1>
+        <p>Guided start complete — the colony is yours now.</p>
+      </div>
+      <div class="grad-grid">
+        ${rows.map(([b, text], i) => `<div class="grad-row"><span>${i + 1}</span><div><b>${b}</b> ${text}</div></div>`).join('')}
+      </div>
+      <p class="manual-note">The same rules hold for all twenty-seven days. If you forget something, the field manual is under <b>?</b> and the objectives panel under <b>O</b>.</p>
+    </div>`;
+    return this.shell(
+      'graduation',
+      'Guided start',
+      'Lesson complete',
+      body,
+      `<button class="btn primary" data-action="open-objectives">Open objectives</button><button class="btn" data-action="open-manual">Field manual</button><button class="btn small" data-close>Back to the colony</button>`,
+      'slim',
+    );
+  }
+
   manualModal() {
     const body = `
-      <p class="manual-note"><b>The loop.</b> Glucose pumps and alveolar vents feed the circulation. Mitochondria burn glucose and oxygen into ATP and lactate. Everything you build costs protein; protein comes from muscle plants burning ATP. Lactate must be sluiced back into a vessel or it uncouples every generator.</p>
-      <p class="manual-note"><b>Supply is physical.</b> A structure only works when a pipe touches it, and each pipe segment holds twelve units of each resource. Branching, buffering and distance all matter. Glycogen depots polymerise surplus glucose and hydrolyse it back when the pipes run thin.</p>
-      <div class="manual-grid">
-        <div>
-          <h3>Controls</h3>
-          <dl>
-            <dt>Left drag</dt><dd>Pan the district</dd>
-            <dt>Wheel</dt><dd>Zoom toward the cursor</dd>
-            <dt>Left click</dt><dd>Select a structure</dd>
-            <dt>Space</dt><dd>Pause and resume</dd>
-            <dt>1 / 2 / 3</dt><dd>Speed 1×, 2×, 4×</dd>
-            <dt>Drag</dt><dd>Lay a run of pipes, or demolish along a run</dd>
-            <dt>C / V</dt><dd>Copy an area, then paste the layout</dd>
-            <dt>Arrows + Enter</dt><dd>Move the placement cursor, then build</dd>
-            <dt>D</dt><dd>Demolish mode</dd>
-            <dt>Esc</dt><dd>Cancel build, close panel</dd>
-            <dt>T / O / ?</dt><dd>Technology, objectives, manual</dd>
-          </dl>
+      <div class="man-section">
+        <h3>What you are doing</h3>
+        <p>You are the administration of a colony of cells inside a human body. A run lasts <b>twenty-seven days</b> across five ages, and one day is forty seconds of simulation. You never move cells directly: you place structures, connect them with pipes, and keep the host's chemistry inside the range it can tolerate.</p>
+        <p>The only number that ends a run is <b>viability</b>, the bar at the top left. It falls while ATP demand goes unmet, while oxygen runs short, and while lactate pools. At zero the host rejects the colony.</p>
+      </div>
+
+      <div class="man-cols">
+        <div class="man-section">
+          <h3>The loop, in four steps</h3>
+          <div class="man-list">
+            <div class="man-row"><b>1 · Draw</b><span>Glucose Pumps on capillary tiles and Alveolar Vents on airway tiles pull glucose and oxygen out of the host.</span></div>
+            <div class="man-row"><b>2 · Burn</b><span>Mitochondria turn glucose and oxygen into ATP and lactate. ATP pays upkeep, construction and every conversion.</span></div>
+            <div class="man-row"><b>3 · Build</b><span>Protein pays for structures. Muscle Power Plants make protein from surplus ATP; the Muscle Grid adds 40%.</span></div>
+            <div class="man-row"><b>4 · Clean</b><span>Lactate Sluices on vessel tiles dump exhaust back into the host before it throttles every generator.</span></div>
+          </div>
         </div>
-        <div>
-          <h3>Rules of the host</h3>
-          <dl>
-            <dt>Viability</dt><dd>Falls when ATP demand goes unmet, oxygen runs short, or lactate pools. At zero the host rejects the colony.</dd>
-            <dt>Lactate</dt><dd>Above 90 units in circulation, generators drop to 62% output.</dd>
-            <dt>Districts</dt><dd>Liver tiles hold 50% more glycogen. Muscle tiles make 40% more protein. The Brain is the only place for the Citadel.</dd>
-            <dt>Crises</dt><dd>Each age schedules its own storms. Sensor towers shorten the warning and soften the blow.</dd>
-            <dt>Saves</dt><dd>Three slots plus autosave, stored in your browser's IndexedDB.</dd>
-          </dl>
+        <div class="man-section">
+          <h3>Resources</h3>
+          <div class="man-list">
+            <div class="man-row"><b>Glucose</b><span>Fuel. Drawn by pumps, buffered by Glycogen Depots.</span></div>
+            <div class="man-row"><b>Oxygen</b><span>Fuel. Only vents bring it in; fever and heat crises cut it.</span></div>
+            <div class="man-row"><b>ATP</b><span>Spending power for upkeep, building and conversions.</span></div>
+            <div class="man-row"><b>Glycogen</b><span>Stored glucose — the buffer that carries a storm.</span></div>
+            <div class="man-row"><b>Lactate</b><span>Exhaust. Above 90 in circulation, generators run at 62%.</span></div>
+            <div class="man-row"><b>Protein</b><span>Building material for every structure.</span></div>
+            <div class="man-row"><b>Lipids</b><span>Backup fuel. Ketone Generators burn it without oxygen.</span></div>
+          </div>
         </div>
+      </div>
+
+      <div class="man-section">
+        <h3>Circulation is physical</h3>
+        <p>A structure works only while a pipe touches its port. A pipe segment holds <b>twelve units</b> of every resource and moves them at 11 units per second; a Myelin Conduit holds thirty at 18 u/s. Vessel tiles add 25% throughput, and an Insulin Receptor Gate boosts every pipe it touches.</p>
+        <p>That means distance and branching are real costs. One long thin line starves the far end, a single junction feeding six buildings saturates, and a clot can cut a whole district. Build loops and short spurs, and keep storage near where the demand is.</p>
+      </div>
+
+      <div class="man-cols">
+        <div class="man-section">
+          <h3>Districts</h3>
+          <div class="man-list">
+            <div class="man-row"><b>Bloodstream</b><span>Open tissue. Pipe flow +10%. Good for the trunk.</span></div>
+            <div class="man-row"><b>Brain Vault</b><span>Research +25%. The only site for the Brain Citadel.</span></div>
+            <div class="man-row"><b>Liver Depots</b><span>Glycogen capacity +50%. Put storage here.</span></div>
+            <div class="man-row"><b>Muscle Grid</b><span>Protein output +40%. Put Muscle Plants here.</span></div>
+          </div>
+        </div>
+        <div class="man-section">
+          <h3>Structures by role</h3>
+          <div class="man-list">
+            <div class="man-row"><b>Logistics</b><span>Vessel Pipe, Myelin Conduit, Insulin Gate. The network itself.</span></div>
+            <div class="man-row"><b>Intake</b><span>Glucose Pump (capillary), Alveolar Vent (airway), Adipose Tap (lipids).</span></div>
+            <div class="man-row"><b>Power</b><span>Mitochondrion, Muscle Plant, Ketone Generator, Fermentation Chamber.</span></div>
+            <div class="man-row"><b>Storage</b><span>Glycogen Depot, Enzyme Refinery, Vesicle Silo.</span></div>
+            <div class="man-row"><b>Support</b><span>Lactate Sluice, Cell Habitat, Stem Vat, Sensor Tower, Repair Nexus, Signal Array.</span></div>
+            <div class="man-row"><b>Defence</b><span>Immune Barracks — blunts infection waves.</span></div>
+            <div class="man-row"><b>Command</b><span>Brain Citadel — research, population cap, slow healing.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="man-section">
+        <h3>Crises and how to answer them</h3>
+        <div class="man-list">
+          <div class="man-row"><b>Hormone storm</b><span>Glucose intake −40%, ATP demand +35%. Answer with glycogen and a second intake line.</span></div>
+          <div class="man-row"><b>Insulin resistance</b><span>Glucose intake −50%. Depots and the Enzyme Refinery carry you.</span></div>
+          <div class="man-row"><b>Training block</b><span>ATP demand +70%. Ketone Generators and stored ATP.</span></div>
+          <div class="man-row"><b>Fever / heat</b><span>Demand up, oxygen down. Extra vents and cooler generation.</span></div>
+          <div class="man-row"><b>Infection</b><span>Lactate floods in. Sluices plus an Immune Barracks.</span></div>
+          <div class="man-row"><b>Clot</b><span>Seals two pipe segments. Reroute the trunk around it.</span></div>
+          <div class="man-row"><b>Fibrosis</b><span>Calcifies a tile for the rest of the run. Build around the scar.</span></div>
+        </div>
+        <p>Sensor Towers announce crises six hours earlier each and soften them by 12%, up to 40%. The forecast lives in the objectives panel.</p>
+      </div>
+
+      <div class="man-cols">
+        <div class="man-section">
+          <h3>Research and objectives</h3>
+          <p>The Citadel, Signal Arrays and population generate research. Technologies are permanent, colony-wide improvements — cheaper than fixing the same shortage twice.</p>
+          <p>Each age has three objectives and a forecast. Completing one pays research and protein immediately. Two optional host goals are drawn per run and shown in the same panel.</p>
+        </div>
+        <div class="man-section">
+          <h3>If something is stuck</h3>
+          <div class="man-list">
+            <div class="man-row"><b>ATP negative</b><span>Add a mitochondrion, or check that glucose and oxygen actually reach it.</span></div>
+            <div class="man-row"><b>Oxygen 0</b><span>You need another Alveolar Vent on an airway tile.</span></div>
+            <div class="man-row"><b>Lactate rising</b><span>Build a Lactate Sluice on a vessel tile, or a Fermentation Chamber.</span></div>
+            <div class="man-row"><b>Building idle</b><span>Select it: the inspector names the missing input. The flow lens (L) shows saturated pipes.</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="man-section">
+        <h3>Controls</h3>
+        <div class="man-cols">
+          <div class="man-list">
+            <div class="man-row"><b>Drag</b><span>Pan the district</span></div>
+            <div class="man-row"><b>Wheel / pinch</b><span>Zoom toward the cursor</span></div>
+            <div class="man-row"><b>Click</b><span>Select a structure</span></div>
+            <div class="man-row"><b>Space</b><span>Pause and resume</span></div>
+            <div class="man-row"><b>1 / 2 / 3</b><span>Speed 1×, 2×, 4×</span></div>
+            <div class="man-row"><b>Drag build</b><span>Lay a run of pipes, or demolish along one</span></div>
+          </div>
+          <div class="man-list">
+            <div class="man-row"><b>Arrows + Enter</b><span>Place with the keyboard</span></div>
+            <div class="man-row"><b>D</b><span>Demolish mode</span></div>
+            <div class="man-row"><b>Esc</b><span>Cancel build, close panel</span></div>
+            <div class="man-row"><b>T / O / ?</b><span>Technology, objectives, manual</span></div>
+            <div class="man-row"><b>C / V</b><span>Copy an area, then paste the layout</span></div>
+            <div class="man-row"><b>L</b><span>Flow lens: pipe load at a glance</span></div>
+          </div>
+        </div>
+        <p>Saves: three named slots plus autosave, stored in this browser. A run can be exported and shared from the menu.</p>
       </div>`;
     return this.shell('manual', 'Section 03', 'Field manual', body, `<button class="btn" data-close>Back to the colony</button>`, 'wide');
   }
@@ -1085,6 +1359,7 @@ export class UI {
     if (a === 'open-tech') return this.openModal('tech');
     if (a === 'open-objectives') return this.openModal('objectives');
     if (a === 'open-manual') return this.openModal('manual');
+    if (a === 'restart-tour') return this.restartTour();
     if (a === 'open-saves') return this.openModal('saves');
     if (a === 'open-settings') return this.openModal('settings');
     if (a === 'toggle-sound' || a === 'toggle-motion' || a === 'toggle-contrast') {

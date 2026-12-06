@@ -55,7 +55,7 @@ Every structure must touch the pipe network to exchange anything. Pipes are not 
 
 The host changes the rules as it ages. Each of the five ages rewrites demand and intake multipliers and schedules its own crises. Survive day 27 and the colony is complete; reach zero viability and the host rejects it.
 
-**Scope, honestly:** this is a complete, playable single-player prototype — 21 structures, 14 technologies, 5 ages, 7 resources, seeded map generation, 3 save slots plus autosave, a six-step field tutorial, area blueprints, a clickable host map, four host profiles, optional host goals, synthesised audio, accessibility settings and exportable saves and replays. It has no multiplayer, no account system and no server-side leaderboard.
+**Scope, honestly:** this is a complete, playable single-player prototype — 21 structures, 14 technologies, 5 ages, 7 resources, seeded map generation, 3 save slots plus autosave, a thirteen-lesson guided start, a full field manual, area blueprints, a clickable host map, four host profiles, optional host goals, synthesised audio, accessibility settings and exportable saves and replays. It has no multiplayer, no account system and no server-side leaderboard.
 
 ---
 
@@ -71,13 +71,15 @@ Every one of the 21 structures has a hand-built detail kit in `render/structures
 
 The inspector shows throughput, store contents, upkeep, connected region and the exact reason a structure is dead. Selection draws roof brackets and corner posts around the actual volume; hover prints the tile coordinate. The host map in the bottom-right corner is a live minimap — click or drag it to fly the camera there. Everything runs on flat ES modules with no build step; the terrain is flat-shaded and the renderer scales its drawing buffer and particle budget instead of dropping frames. The `?demo=1` scene places 30 structures across all seven categories for a visual and performance pass.
 
-### Field training
+### The start screen
 
-A six-step training card inside the build rail teaches the first age: lay a pipe run, add a generator, vent the exhaust, start protein production, grow the population, survive into Childhood. Every step is derived from colony state, so it works on any save and disappears when done — or when you skip it. On phones the same hint follows you onto the map when the build sheet is minimised, then steps aside for the inspector or the expanded sheet.
+One card, three ways in: **Start the tutorial**, **Free run**, or **Continue your colony** when an autosave exists. The colony is already simulated behind the card, and the first age briefing waits until a mode is picked, so a new player never lands in a running clock and a modal at the same time.
 
-![Field training](assets/screenshots/game-training.webp)
+### Guided start
 
-Below it sit the blueprint controls: copy an area, rotate it, mirror it, share it as a code, or paste a layout from another colony and stamp it anywhere it fits.
+Thirteen lessons, one at a time, in a card that floats over the top of the map. Each lesson names the mechanic, says why it matters, and asks for one concrete action the colony state can verify — lay six pipe segments, build a second pump, vent lactate, research anything, reach day 3. **Show me** arms the build or opens the panel the lesson is about, and **Point it out** draws a mint ring around the control it means. Action lessons clear themselves the moment the state satisfies them; explanatory lessons advance with **Continue**. The tour ends with a graduation card that summarises the six habits the run depends on, and the menu can replay it from lesson one.
+
+Below the build rail sit the blueprint controls: copy an area, rotate it, mirror it, share it as a code, or paste a layout from another colony and stamp it anywhere it fits.
 
 ### Objectives and forecast
 
@@ -252,7 +254,9 @@ On top of the age objectives, every seed offers **two optional host goals**, dra
 
 ## Onboarding, blueprints and exchange
 
-**Field training.** Six steps, checked against live state: 18 pipe segments, a second mitochondrion, a lactate sluice, a muscle power plant, ten cells, day 4. The card lives in the build rail, shows a step counter and progress bars, and can be skipped permanently.
+**Guided start.** The front door offers a tutorial run, a free run, or the colony already saved in this browser. The tutorial is thirteen lessons checked against live state (18 pipe segments, a second glucose pump, a second mitochondrion, a lactate sluice, a muscle power plant, one technology, nine cells, day 3) interleaved with explanatory lessons on the workspace, the clock, the seven resources and viability. Progress is stored in settings (`tutorialStep`, `tutorialDone`), so a reload resumes the same lesson, and every lesson is a state predicate rather than a scripted sequence — the same card works on a free run if it is replayed. **Show me** performs the lesson's action (arm the structure, open the market, start the clock); **End tour** drops to free play and leaves the manual in place.
+
+**Field manual.** Under **?**: what the game is, the four-step loop, the seven resources and where each comes from, the physical circulation model (twelve units per segment, ports, throughput), the four districts, structures by role, every crisis and its answer, research and objectives, the full control list, and a "if something is stuck" diagnosis table.
 
 **Pipe runs.** Selecting Vessel Pipe or Myelin Conduit and dragging lays an L-shaped run from the last cell toward the pointer, spending protein per segment and stopping at calcified tissue, airways or a structure. Demolish mode supports the same drag to remove a run of pipes.
 
@@ -337,7 +341,7 @@ game/
     renderer.js             Canvas2D fallback renderer (tiles, pipes, overlays)
   js/ui/
     ui.js                   HUD, build rail, inspector, modals, toasts
-    tutorial.js             six field-training steps derived from state
+    tutorial.js             thirteen-lesson guided start, derived from state
     icons.js                inline SVG icon set
 .github/workflows/
   ci.yml                    runs the headless core test on every push

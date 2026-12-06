@@ -77,7 +77,6 @@
       <button type="button" id="btn-cancel" class="mini-btn" hidden>Cancel</button>
       <button type="button" id="btn-sheet" class="mini-btn sheet-toggle" aria-expanded="true" aria-controls="buildbar">Minimize</button>
     </div>
-    <div id="tutorial" class="tutorial" hidden></div>
     <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="Structure categories"></div>
     <div class="bp-bar">
       <button type="button" id="btn-bp-copy" class="bp-btn" title="Copy an area of the colony (C)"><span>Copy area</span><kbd>C</kbd></button>
@@ -125,10 +124,38 @@
   </div>
 
   <div id="coach" class="coach" role="status" aria-live="polite" hidden></div>
+
+  <div id="tour-ring" class="tour-ring" hidden aria-hidden="true"></div>
+  <aside id="tour" class="tour panel" aria-live="polite" hidden></aside>
   <div id="sr-status" class="sr-only" aria-live="polite"></div>
   <div id="toast-stack" class="toasts" aria-live="polite"></div>
   <div id="tooltip" class="tooltip" hidden></div>
   <div id="modals" class="modal-root" hidden></div>
+
+  <div id="start" class="start" hidden>
+    <div class="start-card panel">
+      <div class="start-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4">
+          <path d="M16 4l9 5v10l-9 5-9-5V9l9-5z" />
+          <circle cx="16" cy="14" r="3.4" />
+        </svg>
+      </div>
+      <p class="eyebrow">Metabolic administration</p>
+      <h1>Sokeri<em>Colony</em></h1>
+      <p class="start-pitch">You run a colony of cells inside a human body. Draw the circulation, feed the generators, vent the exhaust, and keep the host alive for twenty-seven days.</p>
+      <div class="start-actions">
+        <button type="button" id="start-tutorial" class="btn primary start-btn">Start the tutorial</button>
+        <button type="button" id="start-free" class="btn start-btn">Free run</button>
+        <button type="button" id="start-continue" class="btn start-btn" hidden>Continue your colony</button>
+      </div>
+      <ul class="start-list">
+        <li><b>Tutorial</b> — one lesson at a time, about ten minutes, and it teaches the whole loop.</li>
+        <li><b>Free run</b> — the same host with no guidance. The manual stays under <b>?</b>.</li>
+        <li>The colony saves itself in this browser, so you can close the tab and come back.</li>
+      </ul>
+      <p class="start-foot">No install · runs entirely in this tab</p>
+    </div>
+  </div>
 
   <div id="boot" class="boot">
     <div class="boot-inner">

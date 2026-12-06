@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS = {
   reduceMotion: false,
   contrast: false,
   tutorialDone: false,
+  tutorialStep: 0,
 };
 
 export function loadSettings() {

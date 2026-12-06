@@ -451,8 +451,8 @@ export const AGES = [
     ],
     crises: [
       { kind: 'hormone_storm', at: 0.22, dur: 1.0, severity: 1, name: 'Hormone Storm' },
-      { kind: 'insulin_resistance', at: 0.55, dur: 1.4, severity: 0.9, name: 'Insulin Resistance' },
-      { kind: 'hormone_storm', at: 0.82, dur: 0.9, severity: 0.9, name: 'Second Storm' },
+      { kind: 'insulin_resistance', at: 0.55, dur: 1.1, severity: 0.9, name: 'Insulin Resistance' },
+      { kind: 'hormone_storm', at: 0.86, dur: 0.7, severity: 0.9, name: 'Second Storm' },
     ],
   },
   {
@@ -470,9 +470,9 @@ export const AGES = [
       { id: 'm3', text: 'Sustain viability above 75 for a full day', research: 120, protein: 90, check: (s) => s.stats.stableDays >= 1 },
     ],
     crises: [
-      { kind: 'training_block', at: 0.2, dur: 1.8, severity: 1, name: 'Training Block' },
-      { kind: 'heat_stress', at: 0.6, dur: 1.5, severity: 1, name: 'Heat Stress' },
-      { kind: 'training_block', at: 0.86, dur: 1.0, severity: 0.9, name: 'Race Pace' },
+      { kind: 'training_block', at: 0.18, dur: 1.4, severity: 1, name: 'Training Block' },
+      { kind: 'heat_stress', at: 0.56, dur: 1.1, severity: 1, name: 'Heat Stress' },
+      { kind: 'training_block', at: 0.86, dur: 0.7, severity: 0.9, name: 'Race Pace' },
     ],
   },
   {
@@ -491,8 +491,8 @@ export const AGES = [
     ],
     crises: [
       { kind: 'infection', at: 0.1, dur: 3.0, severity: 1, name: 'Pathogen Bloom' },
-      { kind: 'fever', at: 0.5, dur: 1.8, severity: 1, name: 'Fever' },
-      { kind: 'infection', at: 0.78, dur: 1.6, severity: 0.85, name: 'Second Wave' },
+      { kind: 'fever', at: 0.68, dur: 1.1, severity: 1, name: 'Fever' },
+      { kind: 'infection', at: 0.93, dur: 0.4, severity: 0.85, name: 'Second Wave' },
     ],
   },
 ];

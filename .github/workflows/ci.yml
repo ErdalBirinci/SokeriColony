@@ -16,3 +16,5 @@ jobs:
           node-version: '24'
       - name: Run the headless core test
         run: node tools/smoke.mjs
+      - name: Check map, gating and crisis pacing
+        run: node tools/level-check.mjs

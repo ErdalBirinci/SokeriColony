@@ -182,6 +182,10 @@ export class UI {
       const tag = e.target && e.target.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const k = e.key.toLowerCase();
+      if (this.modalKind && k === 'tab') {
+        this.trapModalFocus(e);
+        return;
+      }
       if (k === 'escape') {
         if (this.modalKind && this.modalKind !== 'era' && this.modalKind !== 'end') this.closeModal();
         else if (this.game.buildId || this.game.demolishMode) this.game.cancelBuild();
@@ -524,14 +528,17 @@ export class UI {
   }
 
   openModal(kind, payload) {
+    if (!this.modalKind) this.modalReturnFocus = document.activeElement;
     this.modalKind = kind;
-    if (kind === 'saves') {
-      this.el.modals.hidden = false;
-      this.renderSaves();
-      return;
-    }
     this.el.modals.hidden = false;
-    this.el.modals.innerHTML = this.modalHtml(kind, payload);
+    if (kind === 'saves') {
+      this.renderSaves();
+    } else {
+      this.el.modals.innerHTML = this.modalHtml(kind, payload);
+    }
+    // A dialog must own focus, or a keyboard/gamepad player is stranded behind it.
+    const first = this.el.modals.querySelector('button:not([disabled]), [href], input, select, [tabindex]:not([tabindex="-1"])');
+    if (first) first.focus({ preventScroll: true });
   }
 
   closeModal() {
@@ -539,8 +546,25 @@ export class UI {
     this.el.modals.hidden = true;
     this.el.modals.innerHTML = '';
     this.modalKind = null;
+    if (this.modalReturnFocus && this.modalReturnFocus.focus) this.modalReturnFocus.focus({ preventScroll: true });
+    this.modalReturnFocus = null;
     if (wasEra) this.game.setSpeed(1);
     else this.game.resumeFromModal();
+  }
+
+  trapModalFocus(e) {
+    const nodes = [...this.el.modals.querySelectorAll('button:not([disabled]), [href], input, select, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.offsetParent !== null);
+    if (!nodes.length) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !this.el.modals.contains(document.activeElement))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !this.el.modals.contains(document.activeElement))) {
+      e.preventDefault();
+      first.focus();
+    }
   }
 
   refreshModal() {

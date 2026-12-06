@@ -1,0 +1,27 @@
+id,name,category,footprint,kit,source,licence,status,notes
+pipe,Vessel Pipe,logistics,1x1,pad+cylinder,procedural,project,shipped,accent casing with emissive core
+conduit,Myelin Conduit,logistics,1x1,pad+cylinder,procedural,project,shipped,brain accent sleeve
+glucose_pump,Glucose Pump,intake,1x1,pad+pump head,procedural,project,shipped,coolant collar
+alveolar_vent,Alveolar Vent,intake,1x1,pad+vent drum,procedural,project,shipped,louver fins
+adipose_tap,Adipose Tap,intake,1x1,dome+neck,procedural,project,shipped,mushroom silhouette
+mitochondrion,Mitochondrion,power,1x1,fins+core,procedural,project,shipped,three ribs
+muscle_plant,Muscle Power Plant,power,2x2,offset fins+heat block,procedural,project,shipped,lean wedge
+ketone_generator,Ketone Generator,power,2x2,tank+stack,procedural,project,shipped,asymmetric stack
+lactate_fermenter,Fermentation Chamber,power,2x2,tank+stack,procedural,project,shipped,bubble collar
+glycogen_depot,Glycogen Depot,storage,2x2,tank+secondary silo,procedural,project,shipped,unbalanced pair
+vesicle_silo,Vesicle Silo,storage,2x2,tank+secondary silo,procedural,project,shipped,wide base
+enzyme_refinery,Enzyme Refinery,storage,2x2,block+three flues,procedural,project,shipped,comb silhouette
+insulin_gate,Insulin Receptor Gate,logistics,1x1,gate tower,procedural,project,shipped,keyhole notch
+signal_array,Signal Array,support,2x2,mast+ring,procedural,project,shipped,thin spike
+waste_vent,Lactate Sluice,support,1x1,pad+vent drum,procedural,project,shipped,hostile tint
+habitat,Cell Habitat,support,2x2,rounded block+window band,procedural,project,shipped,domestic read
+stem_vat,Stem Cell Vat,support,2x2,glass cylinder+cradle,procedural,project,shipped,bright vertical bar
+sensor_tower,Sensor Tower,support,2x2,mast+ring,procedural,project,shipped,double ring
+repair_nexus,Tissue Repair Nexus,support,2x2,hex platform+orbit plate,procedural,project,shipped,wide and low
+immune_barracks,Immune Barracks,defense,2x2,turret+bunker,procedural,project,shipped,single barrel
+brain_citadel,Brain Citadel,command,3x3,three tiers+spire,procedural,project,shipped,only pyramid
+ground_tissue,Ground — Tissue,environment,tile,faceted plane,procedural,project,shipped,region tinted
+ground_vessel,Ground — Vessel,environment,tile,faceted channel,procedural,project,shipped,flow seam
+ground_capillary,Ground — Capillary,environment,tile,faceted channel,procedural,project,shipped,accent seams
+ground_airway,Ground — Airway,environment,tile,faceted channel,procedural,project,shipped,bright rim
+fx_particle,Particles,effects,n/a,point sprite,procedural,project,shipped,resource motes

@@ -341,6 +341,11 @@ game/
 tools/
   serve.mjs                 zero-dependency static server for local play
   smoke.mjs                 headless core test (determinism, saves, logistics)
+  level-check.mjs           map feasibility, crisis counters and pacing checks
+docs/
+  art-direction.md          silhouette, palette and material rules for the 3D kits
+design/
+  assets.csv                per-kit provenance manifest (all procedural, project-owned)
 ```
 
 Separation is strict: `core/*` never touches the DOM and is importable from Node, which is what makes the headless test possible. `render/*` reads state but never mutates it. `ui/*` reads state and calls explicit game actions.
@@ -384,6 +389,7 @@ The core is tested headlessly with Node:
 
 ```bash
 node tools/smoke.mjs
+node tools/level-check.mjs
 ```
 
 It asserts, among other things:
@@ -392,6 +398,8 @@ It asserts, among other things:
 - glucose, oxygen and ATP flow within 30 simulated seconds;
 - two identical seeds produce identical serialized state after 1,200 ticks, and a different seed produces a different map;
 - save → load → 400 ticks is byte-identical to running the same snapshot twice;
+- 80 generated maps keep the hand-authored tutorial anchors (capillary pump, airway vent), a capillary and an airway within 14 tiles of the start, and at least 40 buildable tiles around it;
+- every crisis has a counter structure, no crisis lands before day 2 of its age, and no crisis starts within 0.35 days of the previous one ending;
 - a mitochondrion 14 tiles from the intake is fed through a pipe trunk;
 - placement rules reject pumps on tissue, pipes on airways, structures on calcified tiles, a second citadel and the citadel outside the brain;
 - all 21 structures have at least one legal tile on the generated map;

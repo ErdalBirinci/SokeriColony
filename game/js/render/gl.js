@@ -323,6 +323,7 @@ out vec3 vWorld;
 out float vMat;
 out float vSeed;
 out float vHeight;
+out vec3 vLocal;
 
 void main() {
   float rot = iMisc.x;
@@ -351,6 +352,7 @@ void main() {
   vWorld = vec3(xy, z / 32.0);
   vSeed = iMisc.w;
   vHeight = aPos.z;
+  vLocal = aPos;
 }`;
 
 const MESH_FS = `#version 300 es
@@ -362,6 +364,7 @@ in vec3 vWorld;
 in float vMat;
 in float vSeed;
 in float vHeight;
+in vec3 vLocal;
 uniform vec3 uLight;
 uniform float uTime;
 uniform float uContrast;
@@ -375,18 +378,31 @@ void main() {
   }
   vec3 n = normalize(vNormal);
   float diff = max(dot(n, uLight), 0.0);
-  float hemi = 0.24 + 0.18 * n.z;
+  float hemi = 0.34 + 0.14 * n.z;
   float spec = 0.0;
   if (vMat > 0.5) {
     vec3 h = normalize(uLight + vec3(0.0, 0.0, 1.0));
     spec = pow(max(dot(n, h), 0.0), vMat > 1.5 ? 110.0 : 40.0) * (vMat > 1.5 ? 1.5 : 0.32);
   }
   float rim = pow(1.0 - abs(n.z), 3.0) * 0.05;
-  vec3 col = vColor * (hemi + diff * 0.98);
+  vec3 col = vColor * (hemi + diff * 1.08);
   // Glass is a dark tinted pane that only answers with a highlight.
-  if (vMat > 2.0) col = vec3(0.016, 0.030, 0.042);
-  if (n.z > 0.5) col *= 0.62;
-  if (abs(n.z) < 0.5) col *= mix(0.45, 1.0, smoothstep(0.0, 0.55, vHeight));
+  if (vMat > 2.0) col = vec3(0.018, 0.032, 0.044);
+  // Roofs are recessed metal: darker than the walls, never a pale plate.
+  if (n.z > 0.5) col = vColor * 0.42 + vec3(0.004, 0.006, 0.008);
+  if (abs(n.z) < 0.5) {
+    col *= mix(0.62, 1.0, smoothstep(0.0, 0.55, vHeight));
+    // Panel seams: thin dark lines every third of the facade.
+    float g = fract(vLocal.z * 3.0 + 0.02);
+    float seam = 1.0 - smoothstep(0.0, 0.03, min(g, 1.0 - g));
+    col *= 1.0 - seam * 0.28;
+    // A lit service band and a bright top cap give the facade a second read
+    // at gameplay distance without adding geometry.
+    float band = 1.0 - smoothstep(0.0, 0.022, abs(vHeight - 0.56));
+    col += vColor * band * 0.4 + vec3(0.03, 0.06, 0.075) * band;
+    float cap = smoothstep(0.055, 0.0, vHeight - 0.945);
+    col += vColor * cap * 0.35;
+  }
   col += spec * vec3(0.82, 0.94, 1.0);
   col += vEmissive * 0.45 * (0.9 + 0.1 * sin(uTime * 2.0 + vSeed * 6.283));
   col += rim * vec3(0.35, 0.62, 0.86);
@@ -463,7 +479,7 @@ out vec4 outColor;
 void main() {
   vec3 c = texture(uScene, vUV).rgb;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  float k = smoothstep(1.0, 1.9, l);
+  float k = smoothstep(0.85, 1.7, l);
   outColor = vec4(c * k, 1.0);
 }`;
 
@@ -531,12 +547,14 @@ void main() {
   }
 
   col += texture(uBloom, uv).rgb * uBloomStrength;
-  col = col / (1.0 + col * 0.36);
+  // Exposure before the shoulder so graphite housings keep their shape.
+  col *= 1.9;
+  col = col / (1.0 + col * 0.26);
 
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(l), col, uSat);
   col *= uTint;
-  col = (col - 0.5) * 1.05 + 0.5;
+  col = (col - 0.45) * 1.06 + 0.45;
 
   float vig = smoothstep(1.25, 0.32, length(d) * 1.75);
   col *= mix(1.0, vig, uVignette);
@@ -923,10 +941,10 @@ export class Renderer3D {
         const sy = l[3] ? seg : width;
         const ox = l[2] ? x + 0.5 : x + 0.5 - width / 2;
         const oy = l[3] ? y + 0.5 - width / 2 : y + 0.5;
-        this.pushMesh(ox, oy, z0 - 1.2, sx, sy, 4.6, mix3(C.graphite, tint, 0.18), 0.7, tint, 0.1, 0, seed);
+        this.pushMesh(ox, oy, z0 - 1.4, sx, sy, 3.4, mix3(C.graphite, tint, 0.12), 0.7, tint, 0.06, 0, seed);
         const coreX = l[2] ? x + 0.5 : x + 0.5 - width * 0.26;
         const coreY = l[3] ? y + 0.5 - width * 0.26 : y + 0.5;
-        this.pushMesh(coreX, coreY, 6.6, l[2] ? 1 : width * 0.52, l[3] ? 1 : width * 0.52, 0.5, tint, 2.0, tint, 0.8, 0, seed);
+        this.pushMesh(coreX, coreY, 6.4, l[2] ? 1 : width * 0.4, l[3] ? 1 : width * 0.4, 0.4, tint, 2.0, tint, 1.0, 0, seed);
       }
     }
 
@@ -1327,18 +1345,25 @@ export class Renderer3D {
       const text = key === 'bloodstream' ? 'BLOODSTREAM' : key.toUpperCase();
       ctx.font = '600 9px "Segoe UI", system-ui, sans-serif';
       const tw = ctx.measureText(text).width;
+      ctx.font = '400 7.5px "Segoe UI", system-ui, sans-serif';
+      const bonusW = ctx.measureText(reg.bonus).width;
+      // Keep the pill and its bonus line inside the canvas instead of clipping
+      // at the map edge; both share one clamped anchor.
+      const span = Math.max(tw, bonusW);
+      const cx = Math.min(Math.max(p.x, span / 2 + 8), this.w - span / 2 - 8);
+      ctx.font = '600 9px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = 'rgba(6, 10, 15, 0.62)';
       ctx.beginPath();
-      ctx.roundRect(p.x - tw / 2 - 8, p.y - 13, tw + 16, 17, 8);
+      ctx.roundRect(cx - tw / 2 - 8, p.y - 13, tw + 16, 17, 8);
       ctx.fill();
       ctx.strokeStyle = REGION_LINE[key];
       ctx.lineWidth = 0.8;
       ctx.stroke();
       ctx.fillStyle = reg.ink;
-      ctx.fillText(text, p.x, p.y);
+      ctx.fillText(text, cx, p.y);
       ctx.font = '400 7.5px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = 'rgba(220, 236, 244, 0.4)';
-      ctx.fillText(reg.bonus, p.x, p.y + 20);
+      ctx.fillText(reg.bonus, cx, p.y + 20);
     }
     ctx.restore();
   }

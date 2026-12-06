@@ -341,14 +341,52 @@ a:focus-visible, [tabindex]:focus-visible, .build-item:focus-visible, .foot-btn:
 }
 
 /* Compact viewports: panels shrink before they overlap the map centre. */
+@media (max-width: 1000px) {
+  /* The rail is a bottom sheet at this size, so it must span the width. */
+  #buildbar { width: auto; left: 10px; right: 10px; }
+  #inspector { width: min(46vw, 340px); }
+}
 @media (max-width: 860px) {
-  #buildbar { width: min(44vw, 330px); }
-  #inspector { width: min(44vw, 350px); }
   .brand-text { display: none; }
-  .resources { flex-wrap: wrap; row-gap: 4px; }
+  .resources { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+  .resources .chip { flex: none; }
+  /* Protein and lipids drive every build; keep them in the mobile strip. */
+  .resources .chip:nth-child(n + 6) { display: flex; }
+  .resources { gap: 2px; }
+  /* All seven resources must fit one 390 px row, so the chips tighten up. */
+  .resources .chip { min-width: 0; padding: 3px 4px; gap: 3px; }
+  .resources .chip svg { width: 11px; height: 11px; }
+  .resources .chip .chip-val { font-size: 11px; }
 }
 @media (max-width: 620px) {
-  #buildbar { width: calc(50vw - 14px); }
-  #inspector { width: calc(50vw - 14px); }
-  #logbar { display: none; }
+  /* One row cannot hold the header at phone width: three compact rows can. */
+  #topbar {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas: "brand clock" "vitals vitals" "resources resources";
+    row-gap: 7px;
+    column-gap: 8px;
+    align-items: center;
+    height: auto;
+    padding: 8px 10px 10px;
+    background: linear-gradient(180deg, rgba(15, 10, 13, 0.96), rgba(15, 10, 13, 0.74));
+  }
+  .brand { grid-area: brand; min-width: 0; }
+  .vitals { grid-area: vitals; width: 100%; }
+  .resources { grid-area: resources; width: 100%; }
+  .clock { grid-area: clock; justify-content: flex-end; gap: 6px; min-width: 0; }
+  .vitals .vital { flex: 1 1 auto; min-width: 0; }
+  .vitals .vital.compact:nth-child(3) { display: flex; }
+  .clock .age { display: none; }
+  .clock .day small { display: none; }
+  #btn-sound { display: none; }
+  .resources .chip { min-width: 0; padding: 3px 5px; }
+  .cat-tabs { flex-wrap: wrap; overflow: visible; }
+  .bp-info { display: none; }
+  /* Two build cards per row instead of a horizontal carousel. */
+  .build-list { flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; }
+  .build-item { flex: 1 0 calc(50% - 6px); min-width: 0; max-width: none; }
+  #buildbar { height: auto; max-height: 48vh; }
+  .panel-foot { flex-wrap: wrap; }
+  #inspector { width: calc(100% - 20px); left: 10px; right: 10px; }
 }

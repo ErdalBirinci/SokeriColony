@@ -512,10 +512,21 @@ export class UI {
     t.innerHTML = html;
     t.hidden = false;
     const pad = 14;
+    const gap = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const w = t.offsetWidth;
     const h = t.offsetHeight;
-    t.style.left = `${Math.min(window.innerWidth - w - 8, x + pad)}px`;
-    t.style.top = `${Math.min(window.innerHeight - h - 8, y + pad)}px`;
+    // Prefer the lower-right of the cursor, but flip to the other side and clamp
+    // so the box can never leave the viewport, however close to the edge it is.
+    let left = x + pad;
+    if (left + w > vw - gap) left = x - pad - w;
+    left = Math.max(gap, Math.min(left, vw - w - gap));
+    let top = y + pad;
+    if (top + h > vh - gap) top = y - pad - h;
+    top = Math.max(gap, Math.min(top, vh - h - gap));
+    t.style.left = `${Math.round(left)}px`;
+    t.style.top = `${Math.round(top)}px`;
   }
 
   hideTooltip() {

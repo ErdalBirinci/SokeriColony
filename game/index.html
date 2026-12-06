@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>SokeriColony — Metabolic Administration</title>
+<meta name="description" content="Build and run a microscopic colony inside a human body. A deterministic isometric colony and logistics simulation for the browser." />
+<meta name="theme-color" content="#0f0a0d" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f0a0d'/%3E%3Cpath d='M16 6l8 4.5v9L16 24l-8-4.5v-9L16 6z' fill='none' stroke='%23d9b26a' stroke-width='1.6'/%3E%3Ccircle cx='16' cy='15' r='3' fill='%23d4587a'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="./css/game.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="world" aria-label="Isometric colony map. Use the build rail to place structures."></canvas>
+  <div class="grain" aria-hidden="true"></div>
+
+  <header id="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M16 4l9 5v10l-9 5-9-5V9l9-5z" />
+          <circle cx="16" cy="14" r="3.4" />
+        </svg>
+      </span>
+      <div class="brand-text">
+        <b>SOKERI<em>COLONY</em></b>
+        <small>metabolic administration</small>
+      </div>
+    </div>
+
+    <div class="vitals">
+      <div class="vital">
+        <span class="vital-label">Viability</span>
+        <span class="vital-bar"><i id="viability-bar"></i></span>
+        <span class="vital-value" id="viability-val">100</span>
+      </div>
+      <div class="vital compact">
+        <span class="vital-label">Cells</span>
+        <span class="vital-value" id="pop-val">6 / 20</span>
+      </div>
+      <div class="vital compact">
+        <span class="vital-label">Research</span>
+        <span class="vital-value" id="research-val">0</span>
+      </div>
+    </div>
+
+    <div class="resources" id="resource-strip" role="list" aria-label="Circular resources"></div>
+
+    <div class="clock">
+      <div class="day">
+        <small>Day</small>
+        <b id="day-val">1</b>
+      </div>
+      <div class="age">
+        <b id="age-val">Infancy</b>
+        <small id="age-sub">first breath</small>
+      </div>
+      <div class="speeds" id="speeds" role="group" aria-label="Simulation speed">
+        <button type="button" data-speed="0" title="Pause (Space)" aria-label="Pause">II</button>
+        <button type="button" data-speed="1" class="on" title="Normal speed (1)">1×</button>
+        <button type="button" data-speed="2" title="Double speed (2)">2×</button>
+        <button type="button" data-speed="4" title="Quadruple speed (3)">4×</button>
+      </div>
+      <button type="button" class="icon-btn" id="btn-menu" title="Menu (Esc)" aria-label="Open menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <aside id="buildbar" class="panel">
+    <div class="panel-head">
+      <span>Administration</span>
+      <button type="button" id="btn-cancel" class="mini-btn" hidden>Cancel</button>
+    </div>
+    <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="Structure categories"></div>
+    <div class="build-list" id="build-list"></div>
+    <div class="readout" id="metabolic-readout" aria-label="Metabolic readout"></div>
+    <div class="panel-foot">
+      <button type="button" id="btn-demolish" class="foot-btn"><span>Demolish</span><kbd>D</kbd></button>
+      <button type="button" id="btn-tech" class="foot-btn"><span>Technology</span><kbd>T</kbd></button>
+      <button type="button" id="btn-objectives" class="foot-btn"><span>Objectives</span><kbd>O</kbd></button>
+      <button type="button" id="btn-help" class="foot-btn"><span>Field manual</span><kbd>?</kbd></button>
+    </div>
+  </aside>
+
+  <aside id="inspector" class="panel" hidden></aside>
+
+  <div id="logbar">
+    <div class="crisis-strip" id="crisis-strip" hidden></div>
+    <div class="log-feed" id="log-feed" aria-live="polite"></div>
+  </div>
+
+  <div id="toast-stack" class="toasts" aria-live="polite"></div>
+  <div id="tooltip" class="tooltip" hidden></div>
+  <div id="modals" class="modal-root" hidden></div>
+
+  <div id="boot" class="boot">
+    <div class="boot-inner">
+      <div class="boot-mark">SC</div>
+      <h1>SokeriColony</h1>
+      <p>Spinning up the host…</p>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="boot"><div class="boot-inner"><h1>JavaScript required</h1><p>SokeriColony runs entirely in your browser and needs JavaScript enabled.</p></div></div>
+  </noscript>
+</div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

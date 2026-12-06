@@ -1,0 +1,9 @@
+# Local tooling and editor noise
+.freebuff/
+node_modules/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

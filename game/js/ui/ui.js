@@ -1,0 +1,718 @@
+import { icon } from './icons.js';
+import {
+  RES, RESOURCES, STRUCTURES, STRUCTURE, CATEGORIES, TECHS, TECH, AGES, CRISIS_INFO,
+  TILE_INFO, REGIONS, TICKS_PER_DAY,
+} from '../core/content.js';
+import { costOf, canAfford, regionAtCell, tileAt } from '../core/state.js';
+import { activeCrises, nextCrises, depotCapacity } from '../core/sim.js';
+import { portsConnected } from '../core/logistics.js';
+import { listSlots, describeSlot, SLOT_IDS } from '../core/save.js';
+
+const fmt = (n, d = 1) => {
+  if (!Number.isFinite(n)) return '0';
+  if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(1)}k`;
+  if (Math.abs(n) >= 100) return Math.round(n).toString();
+  return n.toFixed(d);
+};
+const clockLabel = (ticks) => {
+  const totalHours = (ticks / TICKS_PER_DAY) * 24;
+  const h = Math.max(0, Math.round(totalHours));
+  return `${h}h`;
+};
+
+export class UI {
+  constructor(game) {
+    this.game = game;
+    this.cat = 'logistics';
+    this.lastLogKey = '';
+    this.lastInspectorKey = '';
+    this.pendingEra = null;
+    this.modalKind = null;
+  }
+
+  mount() {
+    this.el = {
+      viabilityBar: document.getElementById('viability-bar'),
+      viabilityVal: document.getElementById('viability-val'),
+      popVal: document.getElementById('pop-val'),
+      researchVal: document.getElementById('research-val'),
+      dayVal: document.getElementById('day-val'),
+      ageVal: document.getElementById('age-val'),
+      ageSub: document.getElementById('age-sub'),
+      resourceStrip: document.getElementById('resource-strip'),
+      speeds: document.getElementById('speeds'),
+      buildList: document.getElementById('build-list'),
+      catTabs: document.getElementById('cat-tabs'),
+      inspector: document.getElementById('inspector'),
+      logFeed: document.getElementById('log-feed'),
+      crisisStrip: document.getElementById('crisis-strip'),
+      toasts: document.getElementById('toast-stack'),
+      modals: document.getElementById('modals'),
+      tooltip: document.getElementById('tooltip'),
+      btnCancel: document.getElementById('btn-cancel'),
+      btnDemolish: document.getElementById('btn-demolish'),
+      readout: document.getElementById('metabolic-readout'),
+      boot: document.getElementById('boot'),
+    };
+
+    this.buildChips();
+    this.buildTabs();
+    this.renderBuildList();
+    this.bind();
+  }
+
+  buildChips() {
+    this.el.resourceStrip.innerHTML = RESOURCES.map(
+      (r) => `<div class="chip" data-res="${r}" role="listitem" title="${RES[r].name}">
+        ${icon(r)}
+        <div class="chip-body">
+          <span class="chip-val" data-val="${r}">0</span>
+          <span class="chip-short">${RES[r].short}</span>
+        </div>
+      </div>`,
+    ).join('');
+  }
+
+  buildTabs() {
+    this.el.catTabs.innerHTML = CATEGORIES.map(
+      (c) => `<button type="button" role="tab" data-cat="${c.id}" class="${c.id === this.cat ? 'on' : ''}">${c.name}</button>`,
+    ).join('');
+  }
+
+  renderBuildList() {
+    const state = this.game.state;
+    const items = STRUCTURES.filter((s) => s.cat === this.cat);
+    this.el.buildList.innerHTML = items
+      .map((def) => {
+        const cost = def.cost || {};
+        const costText = [cost.protein ? `${cost.protein} PRT` : '', cost.atp ? `${cost.atp} ATP` : '']
+          .filter(Boolean)
+          .join('<br>');
+        const locked = def.tech && !state.techs.includes(def.tech);
+        return `<button type="button" class="build-item ${locked ? 'locked' : ''}" data-build="${def.id}">
+          ${icon(def.glyph)}
+          <span class="name">${def.name}</span>
+          <span class="meta">${def.stats ? def.stats.split('·')[0].trim() : ''}</span>
+          <span class="cost">${costText || '—'}</span>
+          ${locked ? `<span class="lock">${TECH[def.tech]?.name || 'Locked'}</span>` : ''}
+        </button>`;
+      })
+      .join('');
+    this.updateBuildStates();
+  }
+
+  bind() {
+    this.el.speeds.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-speed]');
+      if (!b) return;
+      this.game.setSpeed(Number(b.dataset.speed));
+    });
+
+    document.getElementById('btn-menu').addEventListener('click', () => this.openMenu());
+    document.getElementById('btn-tech').addEventListener('click', () => this.openModal('tech'));
+    document.getElementById('btn-objectives').addEventListener('click', () => this.openModal('objectives'));
+    document.getElementById('btn-help').addEventListener('click', () => this.openModal('manual'));
+    this.el.btnDemolish.addEventListener('click', () => this.game.toggleDemolish());
+    this.el.btnCancel.addEventListener('click', () => this.game.cancelBuild());
+
+    this.el.catTabs.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-cat]');
+      if (!b) return;
+      this.cat = b.dataset.cat;
+      for (const tab of this.el.catTabs.children) tab.classList.toggle('on', tab.dataset.cat === this.cat);
+      this.renderBuildList();
+    });
+
+    this.el.buildList.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-build]');
+      if (!b) return;
+      const def = STRUCTURE[b.dataset.build];
+      if (def.tech && !this.game.state.techs.includes(def.tech)) {
+        this.toast(`${TECH[def.tech]?.name || 'This structure'} must be researched first.`, 'warn');
+        return;
+      }
+      this.game.beginBuild(b.dataset.build);
+    });
+
+    this.el.inspector.addEventListener('click', (e) => {
+      const act = e.target.closest('[data-action]');
+      if (!act) return;
+      const { action } = act.dataset;
+      if (action === 'close-inspector') this.game.selectBuilding(null);
+      if (action === 'power') this.game.toggleSelectedPower();
+      if (action === 'demolish') this.game.demolishSelected();
+    });
+
+    this.el.modals.addEventListener('click', (e) => {
+      if (e.target === this.el.modals) {
+        if (this.modalKind === 'era' || this.modalKind === 'end') return;
+        this.closeModal();
+        return;
+      }
+      const close = e.target.closest('[data-close]');
+      if (close) {
+        this.closeModal();
+        return;
+      }
+      const act = e.target.closest('[data-action]');
+      if (!act) return;
+      this.handleModalAction(act);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target.matches('input, textarea')) return;
+      const k = e.key.toLowerCase();
+      if (k === 'escape') {
+        if (this.modalKind && this.modalKind !== 'era' && this.modalKind !== 'end') this.closeModal();
+        else if (this.game.buildId || this.game.demolishMode) this.game.cancelBuild();
+        else this.game.selectBuilding(null);
+        return;
+      }
+      if (this.modalKind === 'era' || this.modalKind === 'end') return;
+      if (k === ' ') {
+        e.preventDefault();
+        this.game.togglePause();
+      }
+      if (k === '1') this.game.setSpeed(1);
+      if (k === '2') this.game.setSpeed(2);
+      if (k === '3') this.game.setSpeed(4);
+      if (k === 'b') this.el.catTabs.querySelector('button')?.focus();
+      if (k === 'd') this.game.toggleDemolish();
+      if (k === 't') this.openModal('tech');
+      if (k === 'o') this.openModal('objectives');
+      if (k === '?' || k === 'h') this.openModal('manual');
+    });
+  }
+
+  /* ---------- per-frame-ish sync ---------- */
+  sync() {
+    const state = this.game.state;
+    if (!state) return;
+    const day = Math.floor(state.tick / TICKS_PER_DAY) + 1;
+    const age = AGES[state.era ?? 0] || AGES[0];
+
+    for (const r of RESOURCES) {
+      const el = this.el.resourceStrip.querySelector(`[data-val="${r}"]`);
+      if (el) el.textContent = fmt(state.stock[r] ?? 0);
+      const chip = el?.closest('.chip');
+      if (chip) {
+        chip.classList.toggle('alert', r === 'lactate' && (state.stock.lactate || 0) > 70);
+        chip.classList.toggle('good', r === 'atp' && (state.rates?.atpProduced || 0) > (state.rates?.atpConsumed || 0));
+      }
+    }
+
+    const v = state.colony.viability;
+    this.el.viabilityBar.style.width = `${Math.max(0, Math.min(100, v))}%`;
+    this.el.viabilityBar.className = v < 35 ? 'bad' : v < 65 ? 'warn' : '';
+    this.el.viabilityVal.textContent = Math.round(v);
+    this.el.popVal.textContent = `${Math.floor(state.colony.pop)} / ${state.popCap}`;
+    this.el.researchVal.textContent = Math.floor(state.colony.research);
+    this.el.dayVal.textContent = day;
+    this.el.ageVal.textContent = age.name;
+    this.el.ageSub.textContent = age.subtitle;
+
+    for (const b of this.el.speeds.children) {
+      b.classList.toggle('on', Number(b.dataset.speed) === this.game.effectiveSpeed());
+    }
+
+    this.updateBuildStates();
+    this.syncReadout();
+    this.syncInspector();
+    this.syncLog();
+    this.syncCrisis();
+    this.consumeMessages();
+  }
+
+  updateBuildStates() {
+    const state = this.game.state;
+    for (const el of this.el.buildList.querySelectorAll('[data-build]')) {
+      const def = STRUCTURE[el.dataset.build];
+      const locked = def.tech && !state.techs.includes(def.tech);
+      const cost = costOf(state, def.id);
+      const poor = !canAfford(state, def.id);
+      el.classList.toggle('locked', !!locked);
+      el.classList.toggle('poor', !locked && poor);
+      el.classList.toggle('sel', this.game.buildId === def.id);
+    }
+    this.el.btnCancel.hidden = !this.game.buildId && !this.game.demolishMode;
+    this.el.btnDemolish.classList.toggle('active', this.game.demolishMode);
+  }
+
+  syncReadout() {
+    const state = this.game.state;
+    const r = state.rates || {};
+    const netRaw = (r.atpProduced || 0) - (r.atpConsumed || 0);
+    const net = Math.abs(netRaw) < 0.05 ? 0 : netRaw;
+    const lac = state.stock.lactate || 0;
+    const rows = [
+      ['ATP balance', `${net > 0 ? '+' : ''}${fmt(net)}/s`, net > 0 ? 'pos' : net < 0 ? 'neg' : ''],
+      ['Oxygen intake', `${fmt(r.oxygenIn || 0)}/s`, 'pos'],
+      ['Lactate pooled', `${fmt(lac)} u`, lac > 70 ? 'neg' : lac > 40 ? 'warn' : ''],
+      ['Protein output', `${fmt(r.proteinIn || 0)}/s`, 'pos'],
+    ];
+    this.el.readout.innerHTML = `<div class="readout-head">Metabolic readout</div>` +
+      rows.map(([k, v, cls]) => `<div class="readout-row"><span>${k}</span><b class="${cls}">${v}</b></div>`).join('');
+  }
+
+  syncInspector() {
+    const state = this.game.state;
+    const uid = this.game.selectedUid;
+    const key = uid ? `b:${uid}:${state.buildings.find((b) => b.uid === uid)?.on}` : '';
+    if (!uid) {
+      this.el.inspector.hidden = true;
+      this.lastInspectorKey = '';
+      return;
+    }
+    this.el.inspector.hidden = false;
+    if (key !== this.lastInspectorKey) {
+      this.lastInspectorKey = key;
+      const b = state.buildings.find((x) => x.uid === uid);
+      if (!b) {
+        this.el.inspector.hidden = true;
+        return;
+      }
+      this.el.inspector.innerHTML = this.buildingHtml(state, b);
+    }
+    this.updateInspectorValues();
+  }
+
+  buildingHtml(state, b) {
+    const def = STRUCTURE[b.id];
+    const connected = portsConnected(state, b);
+    const status = !b.on
+      ? '<span class="status off"><i></i>Powered down</span>'
+      : b.stalled
+        ? '<span class="status stall"><i></i>Stalled</span>'
+        : '<span class="status run"><i></i>Operating</span>';
+    const rows = [];
+    if (def.upkeep) rows.push(['Upkeep', `${def.upkeep} ATP/s`, 'upkeep']);
+    if (b.efficiency !== undefined && !['habitat', 'brain_citadel', 'sensor_tower'].includes(def.id)) {
+      rows.push(['Throughput', `${Math.round((b.efficiency || 0) * 100)}%`, 'eff']);
+    }
+    if (def.id === 'glycogen_depot') rows.push(['Glycogen', `${Math.round(b.store.glycogen || 0)} / ${Math.round(depotCapacity(state, b))}`, 'gly']);
+    if (def.id === 'vesicle_silo' || def.id === 'insulin_gate') {
+      rows.push(['Stored', `${Math.round(RESOURCES.reduce((s, r) => s + (b.store[r] || 0), 0))} units`, 'stored']);
+    }
+    const storeBars = [];
+    if (def.id === 'glycogen_depot') {
+      const cap = depotCapacity(state, b);
+      storeBars.push(this.storeBar('Glycogen', b.store.glycogen || 0, cap, RES.glycogen.color, 'gly'));
+    }
+    if (def.id === 'vesicle_silo' || def.id === 'insulin_gate') {
+      for (const r of RESOURCES) {
+        if (r === 'lactate') continue;
+        if ((b.store[r] || 0) > 0.2) storeBars.push(this.storeBar(RES[r].short, b.store[r], def.id === 'insulin_gate' ? 24 : 80, RES[r].color));
+      }
+    }
+    return `
+      <div class="insp-head">
+        ${icon(def.glyph)}
+        <div>
+          <h2>${def.name}</h2>
+          <small>${def.cat} · ${def.w}×${def.h}</small>
+        </div>
+        <button class="insp-close" data-action="close-inspector" aria-label="Close">✕</button>
+      </div>
+      <div class="insp-body">
+        ${status}
+        <p class="insp-desc">${def.desc}</p>
+        ${!connected && def.id !== 'brain_citadel' ? '<p class="insp-desc" style="color:#e2a0a0">No pipe touches this structure. Connect it to the circulation.</p>' : ''}
+        <div class="insp-stats">
+          ${rows.map(([k, val, key]) => `<div class="stat-row"><span>${k}</span><b data-k="${key}">${val}</b></div>`).join('')}
+          <div class="stat-row"><span>Region</span><b>${REGIONS[regionAtCell(state, b.x, b.y)].name}</b></div>
+        </div>
+        ${storeBars.join('')}
+        <div class="insp-actions">
+          <button data-action="power">${b.on ? 'Power down' : 'Power up'}</button>
+          <button data-action="demolish" class="danger">Demolish</button>
+        </div>
+      </div>`;
+  }
+
+  storeBar(label, value, max, color, key = '') {
+    const pct = Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100));
+    return `<div class="storebar" data-bar="${key}"><label><span>${label}</span><span data-k="barlabel">${Math.round(value)} / ${Math.round(max)}</span></label>
+      <div class="track"><i style="width:${pct}%;background:${color}"></i></div></div>`;
+  }
+
+  updateInspectorValues() {
+    const state = this.game.state;
+    const b = state.buildings.find((x) => x.uid === this.game.selectedUid);
+    if (!b) return;
+    const def = STRUCTURE[b.id];
+    const set = (key, text) => {
+      const el = this.el.inspector.querySelector(`[data-k="${key}"]`);
+      if (el) el.textContent = text;
+    };
+    if (def.upkeep) set('upkeep', `${def.upkeep} ATP/s`);
+    if (b.efficiency !== undefined && !['habitat', 'brain_citadel', 'sensor_tower'].includes(def.id)) {
+      set('eff', `${Math.round((b.efficiency || 0) * 100)}%`);
+    }
+    if (def.id === 'glycogen_depot') {
+      const cap = depotCapacity(state, b);
+      set('gly', `${Math.round(b.store.glycogen || 0)} / ${Math.round(cap)}`);
+      const label = this.el.inspector.querySelector('[data-bar="gly"] [data-k="barlabel"]');
+      if (label) label.textContent = `${Math.round(b.store.glycogen || 0)} / ${Math.round(cap)}`;
+      const bar = this.el.inspector.querySelector('[data-bar="gly"] .track i');
+      if (bar) bar.style.width = `${Math.min(100, ((b.store.glycogen || 0) / cap) * 100)}%`;
+    }
+    if (def.id === 'vesicle_silo' || def.id === 'insulin_gate') {
+      set('stored', `${Math.round(RESOURCES.reduce((s, r) => s + (b.store[r] || 0), 0))} units`);
+    }
+  }
+
+  syncLog() {
+    const state = this.game.state;
+    const last = state.log[state.log.length - 1];
+    const key = `${state.log.length}:${last?.t}`;
+    if (key === this.lastLogKey) return;
+    this.lastLogKey = key;
+    const entries = state.log.slice(-3);
+    this.el.logFeed.innerHTML = entries
+      .map((l) => `<div class="log-line ${l.kind}"><i></i><span>${escapeHtml(l.text)}</span></div>`)
+      .join('');
+  }
+
+  syncCrisis() {
+    const state = this.game.state;
+    const active = activeCrises(state);
+    if (!active.length) {
+      this.el.crisisStrip.hidden = true;
+      return;
+    }
+    this.el.crisisStrip.hidden = false;
+    const c = active[0];
+    const info = CRISIS_INFO[c.kind] || { name: c.name };
+    const remaining = c.endTick - state.tick;
+    this.el.crisisStrip.innerHTML = `<span class="dot"></span><b>${info.name}</b><span>${info.blurb || ''}</span><span style="opacity:.6">${clockLabel(remaining)} left</span>`;
+  }
+
+  consumeMessages() {
+    const state = this.game.state;
+    const m = state.messages || {};
+    if (m.era) {
+      this.pendingEra = m.era;
+      delete m.era;
+      if (this.game.started) {
+        this.game.pauseForModal();
+        this.openModal('era');
+      }
+    }
+    if (m.objective) {
+      this.toast(`Objective complete — ${m.objective.text} (+${m.objective.research} research)`, 'good');
+      delete m.objective;
+    }
+    if (m.crisisWarning) {
+      this.toast(`Forecast: ${m.crisisWarning.name} in ${clockLabel(m.crisisWarning.ticks)}.`, 'warn');
+      delete m.crisisWarning;
+    }
+    if (m.crisis) {
+      this.toast(`${m.crisis.name} has begun.`, 'bad');
+      delete m.crisis;
+    }
+    if (m.defeat || m.victory) {
+      this.game.pauseForModal();
+      this.openModal('end');
+      delete m.defeat;
+      delete m.victory;
+    }
+  }
+
+  toast(text, kind = 'info') {
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = text;
+    this.el.toasts.appendChild(el);
+    setTimeout(() => {
+      el.style.transition = 'opacity .4s';
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 420);
+    }, 5200);
+    while (this.el.toasts.children.length > 4) this.el.toasts.firstChild.remove();
+  }
+
+  showTooltip(html, x, y) {
+    const t = this.el.tooltip;
+    t.innerHTML = html;
+    t.hidden = false;
+    const pad = 14;
+    const w = t.offsetWidth;
+    const h = t.offsetHeight;
+    t.style.left = `${Math.min(window.innerWidth - w - 8, x + pad)}px`;
+    t.style.top = `${Math.min(window.innerHeight - h - 8, y + pad)}px`;
+  }
+
+  hideTooltip() {
+    this.el.tooltip.hidden = true;
+  }
+
+  /* ---------- modals ---------- */
+  openMenu() {
+    this.openModal('menu');
+  }
+
+  openModal(kind, payload) {
+    this.modalKind = kind;
+    if (kind === 'saves') {
+      this.el.modals.hidden = false;
+      this.renderSaves();
+      return;
+    }
+    this.el.modals.hidden = false;
+    this.el.modals.innerHTML = this.modalHtml(kind, payload);
+  }
+
+  closeModal() {
+    const wasEra = this.modalKind === 'era';
+    this.el.modals.hidden = true;
+    this.el.modals.innerHTML = '';
+    this.modalKind = null;
+    if (wasEra) this.game.setSpeed(1);
+    else this.game.resumeFromModal();
+  }
+
+  refreshModal() {
+    if (!this.modalKind) return;
+    if (this.modalKind === 'saves') {
+      this.renderSaves();
+      return;
+    }
+    this.el.modals.innerHTML = this.modalHtml(this.modalKind);
+  }
+
+  modalHtml(kind) {
+    if (kind === 'tech') return this.techModal();
+    if (kind === 'objectives') return this.objectivesModal();
+    if (kind === 'manual') return this.manualModal();
+    if (kind === 'menu') return this.menuModal();
+    if (kind === 'era') return this.eraModal();
+    if (kind === 'end') return this.endModal();
+    return '';
+  }
+
+  shell(kind, eyebrow, title, body, foot = '', cls = '') {
+    return `<div class="modal ${cls}" role="dialog" aria-modal="true" aria-label="${escapeAttr(title)}">
+      <div class="modal-head">
+        <div><div class="eyebrow">${eyebrow}</div><h2>${title}</h2></div>
+        <button class="modal-close" data-close aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">${body}</div>
+      ${foot ? `<div class="modal-foot">${foot}</div>` : ''}
+    </div>`;
+  }
+
+  menuModal() {
+    const body = `
+      <p class="manual-note">The simulation pauses while this menu is open, unless the age or outcome panel is showing.</p>
+      <div class="slots">
+        <div class="slot"><div><h3>Resume</h3><small>Return to the colony</small></div><div class="slot-actions"><button class="btn small primary" data-close>Resume</button></div></div>
+        <div class="slot"><div><h3>Save and load</h3><small>Three named slots plus autosave</small></div><div class="slot-actions"><button class="btn small" data-action="open-saves">Open slots</button></div></div>
+        <div class="slot"><div><h3>Technology</h3><small>${this.game.state.colony.research.toFixed(0)} research available</small></div><div class="slot-actions"><button class="btn small" data-action="open-tech">Research</button></div></div>
+        <div class="slot"><div><h3>Objectives and forecast</h3><small>${AGES[this.game.state.era ?? 0].name}</small></div><div class="slot-actions"><button class="btn small" data-action="open-objectives">View</button></div></div>
+        <div class="slot"><div><h3>Field manual</h3><small>Controls, supply rules, crises</small></div><div class="slot-actions"><button class="btn small" data-action="open-manual">Open</button></div></div>
+        <div class="slot"><div><h3>Abandon colony</h3><small>Start a new host with a fresh seed</small></div><div class="slot-actions"><button class="btn small danger" data-action="open-saves">New colony</button></div></div>
+      </div>`;
+    return this.shell('menu', 'Administration', 'Paused', body, `<span style="margin-right:auto;color:var(--faint);font-size:10px">SokeriColony · deterministic build</span><button class="btn" data-close>Resume</button>`);
+  }
+
+  techModal() {
+    const state = this.game.state;
+    const research = state.colony.research;
+    const cards = TECHS.map((t) => {
+      const owned = state.techs.includes(t.id);
+      const missing = t.req.filter((r) => !state.techs.includes(r));
+      const locked = missing.length > 0;
+      const afford = research >= t.cost && !owned && !locked;
+      return `<div class="tech-card ${owned ? 'owned' : ''} ${locked ? 'locked' : ''} ${afford ? 'afford' : ''}">
+        <h3>${t.name}</h3>
+        <p>${t.desc}</p>
+        <div class="req">${locked ? `Requires ${missing.map((m) => TECH[m].name).join(', ')}` : 'Available to research'}</div>
+        <div class="row">
+          <span class="cost">${t.cost} research</span>
+          <button class="btn small ${afford ? 'primary' : ''}" data-action="buy-tech" data-id="${t.id}" ${owned || !afford ? 'disabled' : ''}>${owned ? 'Researched' : locked ? 'Locked' : 'Research'}</button>
+        </div>
+      </div>`;
+    }).join('');
+    const body = `<div class="tech-top"><b>${Math.floor(research)}</b><span>research available</span></div><div class="tech-grid">${cards}</div>`;
+    return this.shell('tech', 'Section 01', 'Technology tree', body, `<button class="btn" data-close>Close</button>`, 'wide');
+  }
+
+  objectivesModal() {
+    const state = this.game.state;
+    const age = AGES[state.era ?? 0];
+    const objs = age.objectives
+      .map((o) => {
+        const done = !!state.objectives[o.id];
+        return `<div class="obj ${done ? 'done' : ''}"><span class="tick">✓</span><span>${o.text}</span><span class="reward">+${o.research} RP · +${o.protein} PRT</span></div>`;
+      })
+      .join('');
+    const active = activeCrises(state);
+    const sensors = state.buildingCounts['sensor_tower'] || 0;
+    const upcoming = nextCrises(state, 3);
+    let forecast = '';
+    if (!upcoming.length) {
+      forecast = '<p class="manual-note" style="margin:0">No further crises are scheduled in this age.</p>';
+    } else if (sensors > 0) {
+      forecast = upcoming
+        .map((c) => `<div class="crisis-row"><b>${CRISIS_INFO[c.kind]?.name || c.name}</b><span>${CRISIS_INFO[c.kind]?.blurb || ''}</span><span class="when">${clockLabel(c.startTick - state.tick)}</span></div>`)
+        .join('');
+    } else {
+      forecast = '<p class="manual-note" style="margin:0">No sensor grid. Crises arrive without warning until a Sensor Tower watches the host.</p>';
+    }
+    const activeHtml = active.length
+      ? active.map((c) => `<div class="crisis-row"><b style="color:#f0a3a3">${CRISIS_INFO[c.kind]?.name || c.name}</b><span>${CRISIS_INFO[c.kind]?.blurb || ''}</span><span class="when">${clockLabel(c.endTick - state.tick)} left</span></div>`).join('')
+      : '<p class="manual-note" style="margin:0">The host is currently stable.</p>';
+    const body = `
+      <p class="section-label">${age.name} · day ${age.startDay}–${age.endDay}</p>
+      <p class="manual-note">${age.brief}</p>
+      <p class="section-label">Objectives</p>
+      <div class="obj-list">${objs}</div>
+      <p class="section-label">Active crises</p>
+      ${activeHtml}
+      <p class="section-label" style="margin-top:16px">Forecast ${sensors ? `· ${sensors} sensor tower${sensors > 1 ? 's' : ''}` : ''}</p>
+      ${forecast}`;
+    return this.shell('objectives', 'Section 02', 'Objectives and forecast', body, `<button class="btn" data-close>Close</button>`);
+  }
+
+  manualModal() {
+    const body = `
+      <p class="manual-note"><b>The loop.</b> Glucose pumps and alveolar vents feed the circulation. Mitochondria burn glucose and oxygen into ATP and lactate. Everything you build costs protein; protein comes from muscle plants burning ATP. Lactate must be sluiced back into a vessel or it uncouples every generator.</p>
+      <p class="manual-note"><b>Supply is physical.</b> A structure only works when a pipe touches it, and each pipe segment holds twelve units of each resource. Branching, buffering and distance all matter. Glycogen depots polymerise surplus glucose and hydrolyse it back when the pipes run thin.</p>
+      <div class="manual-grid">
+        <div>
+          <h3>Controls</h3>
+          <dl>
+            <dt>Left drag</dt><dd>Pan the district</dd>
+            <dt>Wheel</dt><dd>Zoom toward the cursor</dd>
+            <dt>Left click</dt><dd>Select a structure</dd>
+            <dt>Space</dt><dd>Pause and resume</dd>
+            <dt>1 / 2 / 3</dt><dd>Speed 1×, 2×, 4×</dd>
+            <dt>D</dt><dd>Demolish mode</dd>
+            <dt>Esc</dt><dd>Cancel build, close panel</dd>
+            <dt>T / O / ?</dt><dd>Technology, objectives, manual</dd>
+          </dl>
+        </div>
+        <div>
+          <h3>Rules of the host</h3>
+          <dl>
+            <dt>Viability</dt><dd>Falls when ATP demand goes unmet, oxygen runs short, or lactate pools. At zero the host rejects the colony.</dd>
+            <dt>Lactate</dt><dd>Above 90 units in circulation, generators drop to 62% output.</dd>
+            <dt>Districts</dt><dd>Liver tiles hold 50% more glycogen. Muscle tiles make 40% more protein. The Brain is the only place for the Citadel.</dd>
+            <dt>Crises</dt><dd>Each age schedules its own storms. Sensor towers shorten the warning and soften the blow.</dd>
+            <dt>Saves</dt><dd>Three slots plus autosave, stored in your browser's IndexedDB.</dd>
+          </dl>
+        </div>
+      </div>`;
+    return this.shell('manual', 'Section 03', 'Field manual', body, `<button class="btn" data-close>Back to the colony</button>`, 'wide');
+  }
+
+  eraModal() {
+    const m = this.pendingEra || { name: AGES[this.game.state.era]?.name, subtitle: '', brief: '' };
+    const age = AGES[this.game.state.era ?? 0];
+    const body = `<div class="era-modal">
+      <div class="era-kicker">Age ${(this.game.state.era ?? 0) + 1} of ${AGES.length} · days ${age.startDay}–${age.endDay}</div>
+      <h1>${m.name}</h1>
+      <div class="era-sub">${m.subtitle || age.subtitle}</div>
+      <p>${m.brief || age.brief}</p>
+      <div class="end-stats">
+        <div><b>${Math.floor(this.game.state.colony.pop)}</b><small>cells</small></div>
+        <div><b>${Math.floor(this.game.state.colony.viability)}</b><small>viability</small></div>
+        <div><b>${Math.floor(this.game.state.colony.research)}</b><small>research</small></div>
+      </div>
+    </div>`;
+    return this.shell('era', 'Next age', m.name, body, `<button class="btn primary" data-close>Enter ${m.name}</button>`, 'slim era-shell');
+  }
+
+  endModal() {
+    const state = this.game.state;
+    const victory = state.victory;
+    const body = `<div class="era-modal">
+      <div class="era-kicker">${victory ? 'The host holds' : 'Administration lost'}</div>
+      <h1>${victory ? 'Twenty-seven days.' : 'Viability zero.'}</h1>
+      <div class="era-sub">${victory ? 'A colony the body keeps' : 'The host rejected the colony'}</div>
+      <p>${victory ? 'Every crisis passed through your pipes and out again. The body is still standing, and the colony is part of it now.' : 'The circulation emptied, the generators went quiet, and the tissue closed over the last of the settlement. Start a new host and try a different balance of intake and buffer.'}</p>
+      <div class="end-stats">
+        <div><b>${Math.floor(state.tick / TICKS_PER_DAY) + 1}</b><small>days</small></div>
+        <div><b>${Math.floor(state.stats.peakPop)}</b><small>peak cells</small></div>
+        <div><b>${state.stats.built}</b><small>structures</small></div>
+        <div><b>${state.techs.length}</b><small>technologies</small></div>
+      </div>
+    </div>`;
+    return this.shell('end', victory ? 'Outcome' : 'Outcome', victory ? 'Colony complete' : 'Colony lost', body, `<button class="btn primary" data-action="new-game">New colony</button><button class="btn" data-action="open-saves">Load a save</button>`, 'slim');
+  }
+
+  async renderSaves() {
+    const slots = await listSlots();
+    if (this.modalKind !== 'saves') return;
+    const byId = Object.fromEntries(slots.map((s) => [s.id, s]));
+    const row = (id, label) => {
+      const meta = byId[id];
+      return `<div class="slot">
+        <div><h3>${label}</h3><small>${describeSlot(meta)}${meta && meta.pop !== undefined ? ` · ${meta.pop} cells · ${AGES[meta.era]?.name || ''}` : ''}</small></div>
+        <div class="slot-actions">
+          <button class="btn small" data-action="save-slot" data-slot="${id}" ${id === 'auto' ? 'disabled' : ''}>Save</button>
+          <button class="btn small" data-action="load-slot" data-slot="${id}" ${meta ? '' : 'disabled'}>Load</button>
+          <button class="btn small danger" data-action="del-slot" data-slot="${id}" ${meta ? '' : 'disabled'}>✕</button>
+        </div>
+      </div>`;
+    };
+    const body = `
+      <p class="section-label">Save slots · IndexedDB</p>
+      <div class="slots">
+        ${row('slot1', 'Slot I')}
+        ${row('slot2', 'Slot II')}
+        ${row('slot3', 'Slot III')}
+        ${row('auto', 'Autosave')}
+      </div>
+      <p class="section-label">New colony</p>
+      <div class="newgame">
+        <input id="seed-input" placeholder="seed (blank for random)" aria-label="Seed" />
+        <button class="btn primary" data-action="new-game">Start new host</button>
+      </div>
+      <p class="manual-note" style="margin-top:14px;font-size:10.5px">Saves are deterministic snapshots. The same seed and the same build order always produce the same host.</p>`;
+    this.el.modals.innerHTML = this.shell('saves', 'Administration', 'Colony records', body, `<button class="btn" data-close>Back</button>`);
+  }
+
+  handleModalAction(act) {
+    const a = act.dataset.action;
+    if (a === 'open-tech') return this.openModal('tech');
+    if (a === 'open-objectives') return this.openModal('objectives');
+    if (a === 'open-manual') return this.openModal('manual');
+    if (a === 'open-saves') return this.openModal('saves');
+    if (a === 'buy-tech') {
+      const r = this.game.buyTech(act.dataset.id);
+      if (!r.ok) this.toast(r.reason || 'Cannot research that yet.', 'warn');
+      this.refreshModal();
+      return;
+    }
+    if (a === 'new-game') {
+      const input = document.getElementById('seed-input');
+      const seed = input && input.value.trim() ? input.value.trim() : '';
+      this.closeModal();
+      this.game.newGame(seed);
+      return;
+    }
+    if (a === 'save-slot') {
+      this.game.save(act.dataset.slot).then(() => this.renderSaves());
+      return;
+    }
+    if (a === 'load-slot') {
+      this.game.load(act.dataset.slot).then((r) => {
+        if (r.ok) this.closeModal();
+        else this.toast(`Could not load: ${r.error || 'empty slot'}`, 'bad');
+      });
+      return;
+    }
+    if (a === 'del-slot') {
+      this.game.deleteSave(act.dataset.slot).then(() => this.renderSaves());
+    }
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function escapeAttr(s) {
+  return escapeHtml(s);
+}
+export { escapeHtml };

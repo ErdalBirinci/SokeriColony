@@ -327,7 +327,10 @@ game/
     rng.js                  mulberry32 seeded PRNG
   js/render/
     iso.js                  diamond projection, picking, camera helpers
-    renderer.js             tiles, regions, pipes, structures, overlays
+    index.js                renderer factory (WebGL2, ?gl=0 for the 2D path)
+    gl.js                   WebGL2 scene: instanced geometry, lighting, shadows,
+                            bloom, particles, per-age grade, HUD overlay
+    renderer.js             Canvas2D fallback renderer (tiles, pipes, overlays)
   js/ui/
     ui.js                   HUD, build rail, inspector, modals, toasts
     tutorial.js             six field-training steps derived from state
@@ -342,7 +345,9 @@ tools/
 
 Separation is strict: `core/*` never touches the DOM and is importable from Node, which is what makes the headless test possible. `render/*` reads state but never mutates it. `ui/*` reads state and calls explicit game actions.
 
-Rendering is a single 2D canvas with a diamond projection (`(x−y)·32, (x+y)·16`), painter's-order depth sorting by `x + y + width + height`, and a camera with pan and cursor-anchored zoom. Tiles are gradient-filled diamonds with region tinting and boundary strokes; structures are extruded prisms with contact shadows, foundation plinths, mid-floor bands, per-type roof details and emblems.
+The world is drawn by a WebGL2 renderer (`render/gl.js`) that keeps the same diamond projection (`(x−y)·32, (x+y)·16`), so picking, the minimap and every HUD overlay stay on the original camera maths. One instanced mesh shader draws extruded structures (kits per category, glass canopies, lit rims, masts, tanks), a second instanced pass draws the tile floor with a shadow map and per-tile region tint, and additive point particles carry sparks along the pipe network. A post chain runs a bright pass, two blur iterations, bloom, a per-age colour grade, vignette and film grain; contrast mode switches palette and the whole scene fades to a red edge as viability drops. A small overlay canvas draws region labels, hover, selection brackets, blueprints and stalled-building markers.
+
+Everything is budget-scaled (drawing buffer is capped around 3.4 Mpx) and falls back to the Canvas2D renderer when WebGL2 is missing; `?gl=0` forces the old path, `?raw=1` and `?flat=1` disable post and lighting for debugging.
 
 ---
 

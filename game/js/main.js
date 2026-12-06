@@ -1,4 +1,4 @@
-import { Renderer } from './render/renderer.js';
+import { createRenderer } from './render/index.js';
 import { UI } from './ui/ui.js';
 import {
   createState, newStateFromSeed, placeBuilding, removeBuilding, removePipe, canPlace,
@@ -17,7 +17,7 @@ import { drawMinimap } from './render/minimap.js';
 import { buildDemo } from './demo.js';
 
 const canvas = document.getElementById('world');
-const renderer = new Renderer(canvas);
+const renderer = createRenderer(canvas);
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCoords = document.getElementById('minimap-coords');
 const params = new URLSearchParams(location.search);

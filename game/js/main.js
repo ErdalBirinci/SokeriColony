@@ -13,10 +13,13 @@ import { rebuildReplay, makeReplay, makeSaveFile } from './core/replay.js';
 import { loadSettings, saveSettings, applySettings } from './settings.js';
 import { AudioEngine } from './audio.js';
 import { centerCamera, project } from './render/iso.js';
+import { drawMinimap } from './render/minimap.js';
 import { buildDemo } from './demo.js';
 
 const canvas = document.getElementById('world');
 const renderer = new Renderer(canvas);
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapCoords = document.getElementById('minimap-coords');
 const params = new URLSearchParams(location.search);
 const settings = loadSettings();
 applySettings(settings);
@@ -559,6 +562,8 @@ async function boot() {
 let last = performance.now();
 let acc = 0;
 let uiAcc = 0;
+let miniAcc = 0;
+let miniDrag = false;
 
 function frame(now) {
   const dt = Math.min(0.2, (now - last) / 1000);
@@ -598,6 +603,11 @@ function frame(now) {
       uiAcc = 0;
       game.ui.sync();
       if (game.audio) game.audio.crisisPulse(activeCrises(game.state).length > 0);
+    }
+    miniAcc += dt;
+    if (miniAcc >= 0.22 && minimapCanvas) {
+      miniAcc = 0;
+      drawMinimap(minimapCanvas, game.state, renderer.cam, canvas.clientWidth, canvas.clientHeight);
     }
   }
   requestAnimationFrame(frame);
@@ -715,6 +725,7 @@ canvas.addEventListener('pointermove', (e) => {
   pointer.lastY = e.clientY;
 
   game.hover = tile;
+  if (minimapCoords) minimapCoords.textContent = `${tile.x}, ${tile.y}`;
   updateGhost(tile);
   updatePointerTooltip(tile, e.clientX, e.clientY);
 });
@@ -774,6 +785,34 @@ canvas.addEventListener('contextmenu', (e) => {
 });
 
 window.addEventListener('resize', () => renderer.resize());
+
+/* ---------- minimap navigation ---------- */
+function focusFromMinimap(e) {
+  if (!game.state || !minimapCanvas) return;
+  const rect = minimapCanvas.getBoundingClientRect();
+  const tx = ((e.clientX - rect.left) / rect.width) * game.state.map.w;
+  const ty = ((e.clientY - rect.top) / rect.height) * game.state.map.h;
+  centerCamera(renderer.cam, canvas, tx, ty, renderer.cam.zoom);
+}
+
+if (minimapCanvas) {
+  minimapCanvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    miniDrag = true;
+    try {
+      minimapCanvas.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* synthetic pointer */
+    }
+    focusFromMinimap(e);
+  });
+  minimapCanvas.addEventListener('pointermove', (e) => {
+    if (miniDrag) focusFromMinimap(e);
+  });
+  window.addEventListener('pointerup', () => {
+    miniDrag = false;
+  });
+}
 
 function updateGhost(tile) {
   if (!game.state || !game.buildId) {

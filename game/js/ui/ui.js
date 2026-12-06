@@ -601,7 +601,7 @@ export class UI {
       return `<div class="tech-card ${owned ? 'owned' : ''} ${locked ? 'locked' : ''} ${afford ? 'afford' : ''}">
         <h3>${t.name}</h3>
         <p>${t.desc}</p>
-        <div class="req">${locked ? `Requires ${missing.map((m) => TECH[m].name).join(', ')}` : 'Available to research'}</div>
+        <div class="req">${owned ? 'Researched' : locked ? `Requires ${missing.map((m) => TECH[m].name).join(', ')}` : 'Available to research'}</div>
         <div class="row">
           <span class="cost">${t.cost} research</span>
           <button class="btn small ${afford ? 'primary' : ''}" data-action="buy-tech" data-id="${t.id}" ${owned || !afford ? 'disabled' : ''}>${owned ? 'Researched' : locked ? 'Locked' : 'Research'}</button>

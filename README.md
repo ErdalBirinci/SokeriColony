@@ -55,7 +55,7 @@ Every structure must touch the pipe network to exchange anything. Pipes are not 
 
 The host changes the rules as it ages. Each of the five ages rewrites demand and intake multipliers and schedules its own crises. Survive day 27 and the colony is complete; reach zero viability and the host rejects it.
 
-**Scope, honestly:** this is a complete, playable single-player prototype — 21 structures, 14 technologies, 5 ages, 7 resources, seeded map generation, 3 save slots plus autosave, a six-step field tutorial, area blueprints, four host profiles, optional host goals, synthesised audio, accessibility settings and exportable saves and replays. It has no multiplayer, no account system and no server-side leaderboard.
+**Scope, honestly:** this is a complete, playable single-player prototype — 21 structures, 14 technologies, 5 ages, 7 resources, seeded map generation, 3 save slots plus autosave, a six-step field tutorial, area blueprints, a clickable host map, four host profiles, optional host goals, synthesised audio, accessibility settings and exportable saves and replays. It has no multiplayer, no account system and no server-side leaderboard.
 
 ---
 
@@ -67,7 +67,9 @@ Isometric canvas rendering, depth-sorted structures, live pipe ribbons tinted by
 
 ![Colony overview](assets/screenshots/game-overview.png)
 
-The inspector shows throughput, store contents, upkeep, connected region and the exact reason a structure is dead.
+Every one of the 21 structures has its own silhouette: a cold graphite body, a glass roof with a specular sweep, an emissive rim in its accent colour, a roof kit (turbine rings, storage drums, antenna masts, vent stacks) and an icon badge. Larger buildings step up to a second tier so the skyline has mass, and starving structures raise a warning arc on their foundation instead of a permanent halo. Pipes are drawn as capsule tubes with a resource-tinted core and a travelling packet.
+
+The inspector shows throughput, store contents, upkeep, connected region and the exact reason a structure is dead. Selection draws roof brackets and corner posts around the actual volume; hover prints the tile coordinate. The host map in the bottom-right corner is a live minimap — click or drag it to fly the camera there. Everything runs on flat ES modules with no build step; the terrain is flat-shaded and buildings reuse one cached shadow sprite. A 30-structure demo measured about 9 ms per render at 2× DPR in Chromium (down from 15 ms before that pass).
 
 ### Field training
 

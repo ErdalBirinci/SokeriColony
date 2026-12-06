@@ -6,7 +6,7 @@ Build a metabolic metropolis across the bloodstream, the liver depots, the muscl
 
 [**Play the game →**](https://erdalbirinci.github.io/SokeriColony/game/) · [**Landing page →**](https://erdalbirinci.github.io/SokeriColony/)
 
-![SokeriColony colony view](assets/screenshots/game-overview.png)
+![SokeriColony colony view](assets/screenshots/game-overview.webp)
 
 No framework, no bundler, no server, no network requests. The entire simulation is static files, one `<canvas>` and a lot of arithmetic.
 
@@ -65,7 +65,7 @@ The host changes the rules as it ages. Each of the five ages rewrites demand and
 
 Isometric canvas rendering, depth-sorted structures, live pipe ribbons tinted by the resource they carry, and a metabolic readout in the build rail.
 
-![Colony overview](assets/screenshots/game-overview.png)
+![Colony overview](assets/screenshots/game-overview.webp)
 
 Every one of the 21 structures has its own silhouette: a cold graphite body, a glass roof with a specular sweep, an emissive rim in its accent colour, a roof kit (turbine rings, storage drums, antenna masts, vent stacks) and an icon badge. Larger buildings step up to a second tier so the skyline has mass, and starving structures raise a warning arc on their foundation instead of a permanent halo. Pipes are drawn as capsule tubes with a resource-tinted core and a travelling packet.
 
@@ -75,7 +75,7 @@ The inspector shows throughput, store contents, upkeep, connected region and the
 
 A six-step training card inside the build rail teaches the first age: lay a pipe run, add a generator, vent the exhaust, start protein production, grow the population, survive into Childhood. Every step is derived from colony state, so it works on any save and disappears when done — or when you skip it.
 
-![Field training](assets/screenshots/game-training.png)
+![Field training](assets/screenshots/game-training.webp)
 
 Below it sit the blueprint controls: copy an area, then stamp that layout anywhere on the host.
 
@@ -83,43 +83,43 @@ Below it sit the blueprint controls: copy an area, then stamp that layout anywhe
 
 Each age carries three objectives and a crisis schedule. Sensor towers shorten the warning and soften the blow; without one, crises arrive unannounced.
 
-![Objectives and forecast](assets/screenshots/game-objectives.png)
+![Objectives and forecast](assets/screenshots/game-objectives.webp)
 
 ### Technology tree
 
 Fourteen technologies, some chained behind others. Research comes from the Brain Citadel, signal arrays, population and completed objectives.
 
-![Technology tree](assets/screenshots/tech-tree.png)
+![Technology tree](assets/screenshots/tech-tree.webp)
 
 ### Age transitions
 
 Every age opens with a briefing: the new demand curve, the crises it schedules, and the state you are carrying into it.
 
-![Age transition](assets/screenshots/era-infancy.png)
+![Age transition](assets/screenshots/era-infancy.webp)
 
 ### Colony records
 
 Three named slots plus an autosave, stored as JSON snapshots in IndexedDB with slot metadata (day, age, population, timestamp).
 
-![Colony records](assets/screenshots/game-saves.png)
+![Colony records](assets/screenshots/game-saves.webp)
 
 ### Settings
 
 Sound, reduced motion and a colour-blind-safe palette, stored locally rather than in the save.
 
-![Settings](assets/screenshots/game-settings.png)
+![Settings](assets/screenshots/game-settings.webp)
 
 ### Landing page
 
 The landing page uses the game's own language: a live colony window, the resource ticker, the three-move loop, the full 21-structure catalogue (filterable), the four districts and the five-age run — all before you press Play.
 
-![Landing hero](assets/screenshots/landing-hero.png)
+![Landing hero](assets/screenshots/landing-hero.webp)
 
-![Landing systems](assets/screenshots/landing-systems.png)
+![Landing systems](assets/screenshots/landing-systems.webp)
 
-![Landing regions](assets/screenshots/landing-regions.png)
+![Landing regions](assets/screenshots/landing-regions.webp)
 
-![Landing ages](assets/screenshots/landing-ages.png)
+![Landing ages](assets/screenshots/landing-ages.webp)
 
 ---
 
@@ -297,7 +297,7 @@ The simulation runs at a fixed **10 ticks per second**, driven by an accumulator
 
 Saves are JSON snapshots in IndexedDB (`sokeriColony` database, `saves` store) with metadata: label, timestamp, day, age, population and seed. There are three named slots plus an autosave every 60 seconds. If IndexedDB is unavailable (some browsers refuse it on `file://`), the storage layer falls back to `localStorage` transparently.
 
-![Save slots](assets/screenshots/game-saves.png)
+![Save slots](assets/screenshots/game-saves.webp)
 
 ---
 
@@ -307,9 +307,7 @@ Saves are JSON snapshots in IndexedDB (`sokeriColony` database, `saves` store) w
 index.html                  landing page (static, dark, game-first)
 assets/
   landing.css               landing styles (dark HUD)
-  hero.jpg                  unused legacy hero art
-  region-*.jpg              unused legacy region art
-  screenshots/              documentation screenshots
+  screenshots/              documentation screenshots (1500 px WebP)
 game/
   index.html                game shell (HUD, rail, inspector, modals)
   css/game.css              game interface styles

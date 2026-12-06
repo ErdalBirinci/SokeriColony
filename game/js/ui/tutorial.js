@@ -1,7 +1,6 @@
-import { TICKS_PER_DAY, STRUCTURE } from '../core/content.js';
+import { STRUCTURE } from '../core/content.js';
 
 const count = (s, id) => (s.buildingCounts && s.buildingCounts[id]) || 0;
-const dayOf = (s) => Math.floor(s.tick / TICKS_PER_DAY) + 1;
 
 /**
  * The guided start.
@@ -144,7 +143,9 @@ export const TUTORIAL_STEPS = [
     task: 'Build a Cell Habitat and reach nine cells.',
     target: '#build-list',
     action: 'build:habitat',
-    check: (s) => (s.colony ? s.colony.pop : 0) >= 9,
+    // Population reaches nine on its own, so the build itself has to count:
+    // the colony starts with one habitat and the lesson asks for a second.
+    check: (s) => count(s, 'habitat') >= 2 && (s.colony ? s.colony.pop : 0) >= 9,
   },
   {
     id: 'survive',
@@ -152,10 +153,12 @@ export const TUTORIAL_STEPS = [
     body:
       'Ages change the pressure. Infancy is forgiving, Childhood raises demand, puberty brings hormone storms. The first crisis lands at the end of Infancy — check Objectives (O) to see what each age asks of you.',
     why: 'The run is a sequence of ages, not one long grind. Prepare for the next one during the quiet.',
-    task: 'Run the clock to day 3.',
+    task: 'Keep the colony alive until Childhood begins.',
     target: '#day-val',
     action: 'speed:2',
-    check: (s) => dayOf(s) >= 3,
+    // Childhood is the first age change, so the lesson ends on the transition
+    // itself rather than on a day number reached minutes earlier.
+    check: (s) => (s.era || 0) >= 1,
   },
 ];
 

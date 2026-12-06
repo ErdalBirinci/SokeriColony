@@ -65,7 +65,7 @@ const REGION_LINE = {
 /** Per-age post grade: tint, saturation, bloom strength, vignette. */
 const GRADES = [
   { tint: [1.06, 0.99, 0.92], sat: 1.04, bloom: 0.3, vig: 0.9 },   // Infancy  - warm
-  { tint: [1.03, 0.96, 1.05], sat: 1.02, bloom: 0.34, vig: 0.9 },  // Puberty  - hormonal
+  { tint: [1.00, 0.99, 1.04], sat: 1.00, bloom: 0.32, vig: 0.9 },  // Puberty  - hormonal
   { tint: [0.97, 1.02, 1.05], sat: 1.00, bloom: 0.32, vig: 0.95 }, // Growth   - clinical
   { tint: [0.94, 0.99, 1.10], sat: 0.96, bloom: 0.38, vig: 1.0 },  // Maturity - cold
   { tint: [1.02, 0.94, 1.03], sat: 0.98, bloom: 0.42, vig: 1.05 }, // Winter   - violet
@@ -447,7 +447,7 @@ void main() {
   float depth = (aPos.x + aPos.y) + aPos.z / 40.0;
   gl_Position = vec4(sp.x / uRes.x * 2.0 - 1.0, 1.0 - sp.y / uRes.y * 2.0,
                      clamp(1.0 - depth * 0.011, 0.0, 1.0), 1.0);
-  gl_PointSize = clamp(aColor.a * uZoom * uDpr, 1.0, 42.0);
+  gl_PointSize = clamp(aColor.a * uZoom * uDpr * 0.5, 1.0, 13.0);
   vColor = aColor;
 }`;
 
@@ -1341,6 +1341,9 @@ export class Renderer3D {
     for (const [key, [x, y]] of Object.entries(REGION_LABEL_POS)) {
       if (x < b.x0 - 2 || x > b.x1 + 2 || y < b.y0 - 2 || y > b.y1 + 2) continue;
       const p = project(x + 0.5, y + 0.5);
+      // Region labels near the frame edge would be clipped by the canvas or
+      // hidden under a panel; the minimap already names those districts.
+      if (p.x < 110 || p.x > this.w - 110 || p.y < 52) continue;
       const reg = REGIONS[key];
       const text = key === 'bloodstream' ? 'BLOODSTREAM' : key.toUpperCase();
       ctx.font = '600 9px "Segoe UI", system-ui, sans-serif';

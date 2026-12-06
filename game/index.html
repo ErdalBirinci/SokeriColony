@@ -61,6 +61,9 @@
         <button type="button" data-speed="2" title="Double speed (2)">2×</button>
         <button type="button" data-speed="4" title="Quadruple speed (3)">4×</button>
       </div>
+      <button type="button" class="icon-btn" id="btn-sound" title="Toggle sound" aria-label="Toggle sound" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 8.5a5 5 0 010 7"/></svg>
+      </button>
       <button type="button" class="icon-btn" id="btn-menu" title="Menu (Esc)" aria-label="Open menu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -72,7 +75,13 @@
       <span>Administration</span>
       <button type="button" id="btn-cancel" class="mini-btn" hidden>Cancel</button>
     </div>
+    <div id="tutorial" class="tutorial" hidden></div>
     <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="Structure categories"></div>
+    <div class="bp-bar">
+      <button type="button" id="btn-bp-copy" class="bp-btn" title="Copy an area of the colony (C)"><span>Copy area</span><kbd>C</kbd></button>
+      <button type="button" id="btn-bp-paste" class="bp-btn" title="Paste the copied area (V)" disabled><span>Paste</span><kbd>V</kbd></button>
+      <span class="bp-info" id="bp-info"></span>
+    </div>
     <div class="build-list" id="build-list"></div>
     <div class="readout" id="metabolic-readout" aria-label="Metabolic readout"></div>
     <div class="panel-foot">

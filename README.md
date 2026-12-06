@@ -22,6 +22,9 @@ No framework, no bundler, no server, no network requests. The entire simulation 
 - [Logistics model](#logistics-model)
 - [Regions](#regions)
 - [Ages and crises](#ages-and-crises)
+- [Host profiles and goals](#host-profiles-and-goals)
+- [Onboarding, blueprints and exchange](#onboarding-blueprints-and-exchange)
+- [Audio and accessibility](#audio-and-accessibility)
 - [Technology tree](#technology-tree)
 - [Determinism and saves](#determinism-and-saves)
 - [Architecture](#architecture)
@@ -52,7 +55,7 @@ Every structure must touch the pipe network to exchange anything. Pipes are not 
 
 The host changes the rules as it ages. Each of the five ages rewrites demand and intake multipliers and schedules its own crises. Survive day 27 and the colony is complete; reach zero viability and the host rejects it.
 
-**Scope, honestly:** this is a complete, playable single-player prototype — 21 structures, 14 technologies, 5 ages, 7 resources, seeded map generation, 3 save slots plus autosave. It has no audio, no multiplayer, no account system and no server-side leaderboard.
+**Scope, honestly:** this is a complete, playable single-player prototype — 21 structures, 14 technologies, 5 ages, 7 resources, seeded map generation, 3 save slots plus autosave, a six-step field tutorial, area blueprints, four host profiles, optional host goals, synthesised audio, accessibility settings and exportable saves and replays. It has no multiplayer, no account system and no server-side leaderboard.
 
 ---
 
@@ -65,6 +68,14 @@ Isometric canvas rendering, depth-sorted structures, live pipe ribbons tinted by
 ![Colony overview](assets/screenshots/game-overview.png)
 
 The inspector shows throughput, store contents, upkeep, connected region and the exact reason a structure is dead.
+
+### Field training
+
+A six-step training card inside the build rail teaches the first age: lay a pipe run, add a generator, vent the exhaust, start protein production, grow the population, survive into Childhood. Every step is derived from colony state, so it works on any save and disappears when done — or when you skip it.
+
+![Field training](assets/screenshots/game-training.png)
+
+Below it sit the blueprint controls: copy an area, then stamp that layout anywhere on the host.
 
 ### Objectives and forecast
 
@@ -89,6 +100,12 @@ Every age opens with a briefing: the new demand curve, the crises it schedules, 
 Three named slots plus an autosave, stored as JSON snapshots in IndexedDB with slot metadata (day, age, population, timestamp).
 
 ![Colony records](assets/screenshots/game-saves.png)
+
+### Settings
+
+Sound, reduced motion and a colour-blind-safe palette, stored locally rather than in the save.
+
+![Settings](assets/screenshots/game-settings.png)
 
 ### Landing page
 
@@ -214,6 +231,41 @@ Objectives are checked every tick. Each completed objective pays research and pr
 
 ---
 
+## Host profiles and goals
+
+A colony is founded with one of four host profiles, which rewrites the baseline pressure of the entire run:
+
+| Profile | Demand | Intake | Protein | Crisis severity | Start | Adipose reserve |
+| --- | --- | --- | --- | --- | --- | --- |
+| Balanced | ×1.00 | ×1.00 | ×1.00 | ×1.00 | 100 viability | 900 |
+| Athlete | ×1.20 | ×1.08 | ×1.10 | ×1.00 | 100 viability | 1100 |
+| Insulin-Resistant | ×1.00 | ×0.80 | ×1.00 | ×1.20 | 100 viability | 1350 |
+| Convalescent | ×0.95 | ×1.00 | ×1.00 | ×1.00 | 85 viability | 720 |
+
+The profile is chosen when a colony is founded and stored in the save and the replay, so the same seed under a different profile is a different run.
+
+On top of the age objectives, every seed offers **two optional host goals**, drawn deterministically from a pool of eight: reach 40 cells, hold 400 glycogen, run six mitochondria, cover the host with three sensor towers, bank 500 protein, enter day 15 with under 10 pooled lactate, hold 90 viability on day 20, or mature immunity to 80 before winter. They pay research and protein, and are listed under the age objectives.
+
+## Onboarding, blueprints and exchange
+
+**Field training.** Six steps, checked against live state: 18 pipe segments, a second mitochondrion, a lactate sluice, a muscle power plant, ten cells, day 4. The card lives in the build rail, shows a step counter and progress bars, and can be skipped permanently.
+
+**Pipe runs.** Selecting Vessel Pipe or Myelin Conduit and dragging lays an L-shaped run from the last cell toward the pointer, spending protein per segment and stopping at calcified tissue, airways or a structure. Demolish mode supports the same drag to remove a run of pipes.
+
+**Blueprints.** `C` starts an area copy: drag a rectangle and every pipe, conduit and structure fully inside it is captured (`3×2 · 6 pipes · 2 structures` is shown in the rail). The copy immediately arms paste mode; clicking stamps the layout with the full cost charged per piece and reports how many pieces were blocked. `Esc` leaves either mode.
+
+**Exchange.** The colony records screen exports the current snapshot as a JSON save, or exports a **replay**: the seed, the host profile and the ordered list of every build, demolish, unpipe and research command with the tick it was issued. Importing a replay rebuilds the colony by stepping the simulation and applying each command on its original tick, which is exact because the simulation is deterministic.
+
+## Audio and accessibility
+
+All audio is synthesised at runtime with WebAudio — there are no sound files and no network requests. A low two-oscillator hum with a slow breathing LFO sits under filtered noise representing flow; placing and demolishing structures, researching, completing objectives and entering an age each have their own short cue, and active crises pulse a two-tone alarm. The context is created on the first pointer gesture, following browser autoplay rules, and the speaker button in the top bar mutes it.
+
+Accessibility lives in Settings:
+
+- **Reduced motion** stops interface transitions and freezes the canvas time value, which disables pulsing glows and animated emblems.
+- **High-contrast palette** switches pipe ribbons and resource labels to the Okabe–Ito colour-blind-safe palette and strengthens panel borders and log text.
+- **Keyboard placement**: with a structure selected, arrow keys move a dashed placement cursor and `Enter` builds or demolishes at it. `C` and `V` drive blueprints. The cursor is drawn on the map so its position is never ambiguous.
+
 ## Technology tree
 
 | Technology | Cost | Requires | Effect |
@@ -259,9 +311,12 @@ assets/
 game/
   index.html                game shell (HUD, rail, inspector, modals)
   css/game.css              game interface styles
-  js/main.js                boot, render loop, input, save orchestration
+  js/main.js                boot, render loop, input, blueprints, exchange
   js/demo.js                deterministic showcase colony (?demo=1)
+  js/audio.js               synthesised WebAudio bed, cues and alarms
+  js/settings.js            persisted sound, motion and palette settings
   js/core/
+    replay.js               seed + command log export and rebuild
     content.js              resources, 21 structures, 14 techs, 5 ages
     io.js                   structure input/output table and port geometry
     mapgen.js               seeded 44×36 map, districts, tutorial district
@@ -275,7 +330,11 @@ game/
     renderer.js             tiles, regions, pipes, structures, overlays
   js/ui/
     ui.js                   HUD, build rail, inspector, modals, toasts
+    tutorial.js             six field-training steps derived from state
     icons.js                inline SVG icon set
+.github/workflows/
+  ci.yml                    runs the headless core test on every push
+  pages.yml                 builds and deploys the static site to Pages
 tools/
   serve.mjs                 zero-dependency static server for local play
   smoke.mjs                 headless core test (determinism, saves, logistics)
@@ -334,9 +393,16 @@ It asserts, among other things:
 - seven simulated minutes of an active colony stay finite and above 60 viability;
 - cutting both intakes drops viability and never produces NaN.
 
-The simulation was also exercised in a real browser: new game → age briefing → placing pipes and structures → inspector → research purchase → save and load round-trip. The landing page and all game panels were rendered and inspected at desktop size.
+Additional checks run in the browser during development:
 
-What is **not** covered: automated end-to-end browser tests, mobile touch testing, and a 27-day full playthrough in one sitting. Balance values were tuned against short and mid-length runs, not against a large player sample.
+- **Replay equality.** A recorded run rebuilt from seed, host profile and command log reached the same tick, protein bank, stock levels and RNG state as the original.
+- **Blueprints.** A 4×2 area captured 4 pipes and stamped 4 more, charging 12 protein and logging each placement.
+- **Pipe runs and demolish drags.** Synthetic pointer events laid a run of three segments and then removed pipes along the same drag path, recording the commands.
+- **Keyboard placement.** Arrow keys moved the cursor one tile and `Enter` built a mitochondrion, charging its 26 protein.
+- **Settings and training.** Sound, reduced motion and high-contrast classes applied and persisted to `localStorage`; skipping training hid the card for good.
+- **Exchange.** A save file round-tripped through import with tick, host profile and pipe count intact, and a replay rebuilt to its recorded end tick.
+
+What is **not** covered: automated end-to-end browser tests, a real-mouse drag (the run and blueprint drags were driven with synthetic pointer events), touch devices, screen-reader verification, and a 27-day full playthrough in one sitting. Balance values were tuned against short and mid-length runs, not against a large player sample.
 
 ---
 
@@ -344,7 +410,7 @@ What is **not** covered: automated end-to-end browser tests, mobile touch testin
 
 | Input | Action |
 | --- | --- |
-| Left drag | Pan the district |
+| Left drag | Pan the district (or lay pipes while a pipe is selected) |
 | Right drag / middle drag | Pan |
 | Wheel | Zoom toward the cursor |
 | Left click | Select a structure, or place the current build |
@@ -352,12 +418,14 @@ What is **not** covered: automated end-to-end browser tests, mobile touch testin
 | Right click | Cancel build / deselect |
 | `Space` | Pause and resume |
 | `1` `2` `3` | Speed 1×, 2×, 4× |
-| `D` | Demolish mode |
+| Arrows + `Enter` | Move the placement cursor, then build or demolish |
+| `C` / `V` | Copy an area / paste the copied layout |
+| `D` | Demolish mode (drag to remove a pipe run) |
 | `T` | Technology tree |
-| `O` | Objectives and forecast |
+| `O` | Objectives, host goals and forecast |
 | `?` / `H` | Field manual |
-| `Esc` | Cancel build, close panel, deselect |
-| `WASD` / arrows | Pan |
+| `Esc` | Cancel build or blueprint, close panel, deselect |
+| `WASD` / arrows | Pan (when not placing) |
 
 ---
 
@@ -375,15 +443,15 @@ What is **not** covered: automated end-to-end browser tests, mobile touch testin
 
 ## Roadmap
 
-Things that would genuinely improve the game, in rough order of value:
+Pipe dragging, blueprints, training, audio, replays, accessibility and CI are implemented. What is still worth doing:
 
-1. **Ghost previews for multi-tile placement** and a pipe-laying drag tool, so trunks do not need one click per segment.
-2. **Blueprint copy/paste** for repeating a district layout.
-3. **A proper tutorial overlay** that walks through the first mitochondrion, the first sluice and the first storm.
-4. **Audio**: low metabolic hum, a distinct alarm per crisis, pipe flow ambience.
-5. **More ages**: pregnancy, recovery, old age, with slower, structural crises.
-6. **Replay export**: the deterministic log of build commands would let a run be replayed or shared as a seed and an action list.
-7. **Accessibility**: reduced-motion mode, colour-blind-safe resource palette, keyboard-only placement.
+1. **Touch controls**: pinch to zoom, drag to pan, long-press to place. The layout adapts, but the input model is still desktop-first.
+2. **Blueprint rotation and mirroring**, plus a shift-click multi-stamp, so a district layout can be reused in the other half of the body.
+3. **More ages**: recovery, old age, a second host, with slower structural crises rather than new multipliers.
+4. **Deeper audio**: mix the hum and the alarm against a per-age ambient bed, and duck the alarm while paused.
+5. **Moddable content**: structures and technologies are already plain data in `content.js`; a JSON loader would let a seed pack define new districts.
+6. **Balance instrumentation**: export a run's viability curve with the replay so tuning is data rather than intuition.
+7. **Screen-reader pass** on the build rail and inspector, above the current keyboard support.
 
 ---
 

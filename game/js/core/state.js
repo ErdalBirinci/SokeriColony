@@ -1,8 +1,8 @@
 import { MAP_W, MAP_H, generateMap, START } from './mapgen.js';
-import { STRUCTURE, TILE, TICKS_PER_DAY, RESOURCES } from './content.js';
+import { STRUCTURE, TILE, TICKS_PER_DAY, RESOURCES, HOST_TRAITS, goalsForSeed } from './content.js';
 import { portCells, IO } from './io.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export function emptyBag() {
   const b = {};
@@ -10,11 +10,17 @@ export function emptyBag() {
   return b;
 }
 
-export function createState(seed) {
+export function createState(seed, opts = {}) {
   const map = generateMap(seed);
+  const host = HOST_TRAITS[opts.trait] || HOST_TRAITS.balanced;
   const state = {
     version: SAVE_VERSION,
     seed,
+    seedLabel: opts.label || String(seed),
+    host: { id: host.id },
+    goals: goalsForSeed(seed),
+    actions: [],
+    recordActions: true,
     rngState: seed ^ 0x9e3779b9,
     tick: 0,
     map,
@@ -24,12 +30,12 @@ export function createState(seed) {
     nextUid: 1,
     defs: STRUCTURE,
     colony: {
-      viability: 100,
+      viability: host.viability,
       pop: 6,
       research: 0,
       immunity: 0,
       proteinBank: 160,
-      lipidReserve: 900,
+      lipidReserve: host.lipids,
       growthCarry: 0,
     },
     techs: [],
@@ -58,8 +64,30 @@ export function createState(seed) {
   recomputeDerived(state);
   placeStarter(state);
   recomputeDerived(state);
-  pushLog(state, 'Colony administration online. Host: adolescent, resting.', 'system');
+  pushLog(state, `Colony administration online. Host profile: ${host.name}.`, 'system');
   return state;
+}
+
+export function hostOf(state) {
+  return HOST_TRAITS[state.host?.id] || HOST_TRAITS.balanced;
+}
+
+export function setHost(state, id) {
+  const host = HOST_TRAITS[id] || HOST_TRAITS.balanced;
+  state.host = { id: host.id };
+  state.colony.viability = Math.min(state.colony.viability, host.viability);
+  state.colony.lipidReserve = host.lipids;
+  for (const b of state.buildings) {
+    if (b.id === 'adipose_tap') b.store.lipids = 0;
+  }
+  pushLog(state, `Host profile set to ${host.name}.`, 'system');
+}
+
+export function recordAction(state, action) {
+  if (!state.recordActions || state.replaying) return;
+  if (!state.actions) state.actions = [];
+  state.actions.push({ ...action, tick: state.tick });
+  if (state.actions.length > 4000) state.actions.splice(0, state.actions.length - 4000);
 }
 
 export function defaultMods() {
@@ -125,6 +153,7 @@ export function addPipe(state, x, y, free, conduit) {
   if (tileAt(state, x, y) === TILE.AIRWAY) return false;
   if (buildingAt(state, x, y)) return false;
   state.pipes[i] = emptyBag();
+  state.pipesCount = (state.pipesCount || 0) + 1;
   state.conduits = state.conduits || {};
   if (conduit) state.conduits[i] = 1;
   else delete state.conduits[i];
@@ -137,6 +166,7 @@ export function removePipe(state, x, y) {
   if (!state.pipes[i]) return false;
   delete state.pipes[i];
   if (state.conduits) delete state.conduits[i];
+  if (state.pipesCount) state.pipesCount -= 1;
   state.netDirty = true;
   return true;
 }
@@ -230,6 +260,7 @@ export function placeBuilding(state, id, x, y, opts = {}) {
     state.colony.proteinBank -= cost.protein || 0;
     if (cost.atp) drainGlobal(state, 'atp', cost.atp);
   }
+  if (!opts.record) recordAction(state, { t: 'place', id, x, y });
   if (id === 'pipe' || id === 'conduit') {
     addPipe(state, x, y, true, id === 'conduit');
     state.stats.built += 1;
@@ -251,19 +282,21 @@ export function placeBuilding(state, id, x, y, opts = {}) {
   return { ok: true, building: b };
 }
 
-export function removeBuilding(state, uid) {
+export function removeBuilding(state, uid, opts = {}) {
   const idx = state.buildings.findIndex((b) => b.uid === uid);
   if (idx < 0) return false;
   const b = state.buildings[idx];
+  if (!opts.record) recordAction(state, { t: 'remove', x: b.x, y: b.y, id: b.id });
   state.buildings.splice(idx, 1);
   recomputeDerived(state);
   return true;
 }
 
-export function toggleBuilding(state, uid) {
+export function toggleBuilding(state, uid, opts = {}) {
   const b = state.buildings.find((x) => x.uid === uid);
   if (!b) return;
   b.on = !b.on;
+  if (!opts.record) recordAction(state, { t: 'toggle', x: b.x, y: b.y });
   state.netDirty = true;
 }
 
@@ -355,6 +388,10 @@ export function serialize(state) {
   const clone = {
     version: SAVE_VERSION,
     seed: state.seed,
+    seedLabel: state.seedLabel || String(state.seed),
+    host: state.host || { id: 'balanced' },
+    goals: state.goals || [],
+    actions: (state.actions || []).slice(-600),
     rngState: state.rngState,
     tick: state.tick,
     map: {
@@ -398,6 +435,10 @@ export function deserialize(data) {
     conduits: {},
     defs: STRUCTURE,
     mods: defaultMods(),
+    actions: Array.isArray(data.actions) ? data.actions.slice() : [],
+    recordActions: data.recordActions !== false,
+    goals: Array.isArray(data.goals) ? data.goals : [],
+    host: data.host || { id: 'balanced' },
     netDirty: true,
     stock: emptyBag(),
     atpRatio: 1,
@@ -411,8 +452,8 @@ export function deserialize(data) {
   return state;
 }
 
-export function newStateFromSeed(seed) {
-  const data = serialize(createState(seed));
+export function newStateFromSeed(seed, opts = {}) {
+  const data = serialize(createState(seed, opts));
   const state = deserialize(data);
   return state;
 }

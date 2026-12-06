@@ -3,23 +3,30 @@ import { UI } from './ui/ui.js';
 import {
   createState, newStateFromSeed, placeBuilding, removeBuilding, removePipe, canPlace,
   buildingAt, pipeAt, tileAt, recomputeDerived, pushLog, findBuilding, toggleBuilding,
-  costOf, drainGlobal,
+  costOf, drainGlobal, serialize, deserialize, recordAction,
 } from './core/state.js';
-import { step } from './core/sim.js';
-import { TECH, TILE_INFO, REGIONS, RES, RESOURCES, STRUCTURE } from './core/content.js';
+import { step, activeCrises } from './core/sim.js';
+import { TECH, TILE_INFO, REGIONS, RES, RESOURCES, STRUCTURE, TICKS_PER_DAY } from './core/content.js';
 import { hashSeed } from './core/rng.js';
 import { saveSlot, loadSlot, deleteSlot } from './core/save.js';
+import { rebuildReplay, makeReplay, makeSaveFile } from './core/replay.js';
+import { loadSettings, saveSettings, applySettings } from './settings.js';
+import { AudioEngine } from './audio.js';
 import { centerCamera, project } from './render/iso.js';
 import { buildDemo } from './demo.js';
 
 const canvas = document.getElementById('world');
 const renderer = new Renderer(canvas);
 const params = new URLSearchParams(location.search);
+const settings = loadSettings();
+applySettings(settings);
 
 const game = {
   state: null,
   renderer,
   ui: null,
+  settings,
+  audio: new AudioEngine(settings.sound),
   speed: 0,
   paused: true,
   started: false,
@@ -30,6 +37,11 @@ const game = {
   ghost: null,
   dragging: false,
   suppressEra: false,
+  blueprint: null,
+  blueprintMode: null,
+  blueprintRect: null,
+  pipeDrag: null,
+  keyCursor: null,
 
   effectiveSpeed() {
     return this.paused ? 0 : this.speed;
@@ -58,19 +70,34 @@ const game = {
   resumeFromModal() {
     if (!this.modalWasPaused) this.paused = false;
   },
+
+  setSetting(key, value) {
+    this.settings[key] = value;
+    saveSettings(this.settings);
+    applySettings(this.settings);
+    if (key === 'sound') this.audio.setEnabled(value);
+    if (key === 'tutorialDone') this.ui.lastTutorialKey = '';
+    this.ui.sync();
+  },
+
   beginBuild(id) {
-    const def = { glucose_pump: 'capillary', alveolar_vent: 'airway', waste_vent: 'vessel' };
-    void def;
     this.buildId = id;
     this.demolishMode = false;
+    this.blueprintMode = null;
     this.ui.hideTooltip();
     canvas.classList.add('building');
     canvas.classList.remove('demolishing');
+    const c = this.hover || this.keyCursor || renderer.pick(canvas.clientWidth / 2, canvas.clientHeight / 2);
+    if (c && c.x >= 0) this.keyCursor = { x: c.x, y: c.y };
+    this.syncKeyGhost();
     this.ui.sync();
   },
   cancelBuild() {
     this.buildId = null;
     this.demolishMode = false;
+    this.blueprintMode = null;
+    this.blueprintRect = null;
+    this.pipeDrag = null;
     this.ghost = null;
     canvas.classList.remove('building', 'demolishing');
     this.ui.sync();
@@ -78,6 +105,7 @@ const game = {
   toggleDemolish() {
     this.demolishMode = !this.demolishMode;
     this.buildId = null;
+    this.blueprintMode = null;
     this.ghost = null;
     canvas.classList.toggle('demolishing', this.demolishMode);
     canvas.classList.remove('building');
@@ -107,6 +135,7 @@ const game = {
     state.colony.proteinBank += refund;
     pushLog(state, `Demolished ${b.id.replace(/_/g, ' ')}. Recovered ${refund} protein.`, 'info');
     if (this.selectedUid === uid) this.selectedUid = null;
+    this.audio.remove();
     this.ui.lastInspectorKey = '';
     this.ui.sync();
   },
@@ -115,14 +144,17 @@ const game = {
     const state = this.state;
     const b = buildingAt(state, x, y);
     if (b) return this.demolishBuilding(b.uid);
-    const pipe = pipeAt(state, x, y);
-    if (pipe) {
-      removePipe(state, x, y);
-      state.colony.proteinBank += 2;
-      pushLog(state, 'Pipe recovered.', 'info');
-      return;
-    }
+    if (this.demolishPipeAt(x, y)) return;
     this.ui.toast('Nothing to demolish here.', 'warn');
+  },
+
+  demolishPipeAt(x, y) {
+    const state = this.state;
+    if (!pipeAt(state, x, y)) return false;
+    removePipe(state, x, y);
+    recordAction(state, { t: 'unpipe', x, y });
+    state.colony.proteinBank += 2;
+    return true;
   },
 
   placeAt(x, y) {
@@ -132,20 +164,202 @@ const game = {
     const def = canPlace(state, id, x, y);
     if (!def.ok) {
       this.ui.toast(def.reason, 'warn');
+      this.audio.error();
       return;
     }
     const r = placeBuilding(state, id, x, y);
     if (!r.ok) {
       this.ui.toast(r.reason, 'warn');
+      this.audio.error();
       return;
     }
     if (id === 'pipe' || id === 'conduit') pushLog(state, `${id === 'conduit' ? 'Myelin conduit' : 'Vessel pipe'} laid.`, 'info');
     else pushLog(state, `${STRUCTURE[id]?.name || id} constructed.`, 'info');
+    this.audio.place();
     if (!shiftHeld && id !== 'pipe' && id !== 'conduit') this.cancelBuild();
     else {
       this.ghost = { x, y, ok: canPlace(state, id, x, y).ok };
+      if (this.keyCursor) this.keyCursor = { x, y };
       this.ui.sync();
     }
+  },
+
+  /** Lay a run of pipes from the last placed cell to the pointer, L-shaped. */
+  layPipeTo(x, y) {
+    const state = this.state;
+    const id = this.buildId;
+    if (!id || (id !== 'pipe' && id !== 'conduit')) return;
+    const drag = this.pipeDrag;
+    if (!drag) return;
+    const from = drag.last || { x, y };
+    const cells = [];
+    let cx = from.x;
+    let cy = from.y;
+    const sx = Math.sign(x - cx);
+    const sy = Math.sign(y - cy);
+    while (cx !== x) {
+      cx += sx;
+      cells.push({ x: cx, y: cy });
+    }
+    while (cy !== y) {
+      cy += sy;
+      cells.push({ x: cx, y: cy });
+    }
+    let placed = 0;
+    for (const c of cells) {
+      const r = placeBuilding(state, id, c.x, c.y);
+      if (r.ok) {
+        placed++;
+        drag.last = { x: c.x, y: c.y };
+        continue;
+      }
+      if (/already runs|Occupied/.test(r.reason || '')) continue;
+      if (/Not enough/.test(r.reason || '')) this.ui.toast(r.reason, 'warn');
+      break;
+    }
+    if (placed) {
+      this.ghost = { x, y, ok: canPlace(state, id, x, y).ok };
+      this.audio.place();
+    }
+  },
+
+  /* ---------- blueprints ---------- */
+
+  startBlueprintCopy() {
+    if (!this.state) return;
+    this.cancelBuild();
+    this.blueprintMode = 'copy';
+    this.blueprintRect = null;
+    canvas.classList.add('building');
+    this.ui.toast('Drag a rectangle to copy that layout.', 'info');
+    this.ui.sync();
+  },
+
+  startBlueprintPaste() {
+    if (!this.blueprint) {
+      this.ui.toast('Copy an area first (C).', 'warn');
+      return;
+    }
+    this.buildId = null;
+    this.demolishMode = false;
+    this.blueprintMode = 'paste';
+    this.ghost = null;
+    canvas.classList.add('building');
+    canvas.classList.remove('demolishing');
+    this.ui.sync();
+  },
+
+  finishBlueprintCopy(a, b) {
+    const ok = this.captureBlueprint(a, b);
+    if (!ok) {
+      this.blueprintMode = null;
+      canvas.classList.remove('building');
+      this.ui.sync();
+      return;
+    }
+    this.blueprintMode = 'paste';
+    this.ui.toast('Layout copied. Click to place it, Esc to stop.', 'good');
+    this.ui.sync();
+  },
+
+  captureBlueprint(a, b) {
+    const state = this.state;
+    const x0 = Math.max(0, Math.min(a.x, b.x));
+    const y0 = Math.max(0, Math.min(a.y, b.y));
+    const x1 = Math.min(state.map.w - 1, Math.max(a.x, b.x));
+    const y1 = Math.min(state.map.h - 1, Math.max(a.y, b.y));
+    const pipes = [];
+    const buildings = [];
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * state.map.w + x;
+        if (state.pipes[i]) pipes.push({ dx: x - x0, dy: y - y0, conduit: !!(state.conduits && state.conduits[i]) });
+      }
+    }
+    for (const bd of state.buildings.slice().sort((p, q) => p.uid - q.uid)) {
+      const def = STRUCTURE[bd.id];
+      if (bd.x >= x0 && bd.y >= y0 && bd.x + def.w - 1 <= x1 && bd.y + def.h - 1 <= y1) {
+        buildings.push({ dx: bd.x - x0, dy: bd.y - y0, id: bd.id });
+      }
+    }
+    if (!pipes.length && !buildings.length) {
+      this.ui.toast('Nothing to copy in that area.', 'warn');
+      return false;
+    }
+    this.blueprint = { w: x1 - x0 + 1, h: y1 - y0 + 1, pipes, buildings };
+    return true;
+  },
+
+  blueprintCost(bp) {
+    let protein = 0;
+    let atp = 0;
+    for (const p of bp.pipes) {
+      const c = costOf(this.state, p.conduit ? 'conduit' : 'pipe');
+      protein += c.protein || 0;
+      atp += c.atp || 0;
+    }
+    for (const b of bp.buildings) {
+      const c = costOf(this.state, b.id);
+      protein += c.protein || 0;
+      atp += c.atp || 0;
+    }
+    return { protein, atp };
+  },
+
+  stampAt(x, y) {
+    const bp = this.blueprint;
+    if (!bp) return;
+    const state = this.state;
+    const cost = this.blueprintCost(bp);
+    if (state.colony.proteinBank < cost.protein) {
+      this.ui.toast(`Blueprint needs ${cost.protein} protein.`, 'warn');
+      this.audio.error();
+      return;
+    }
+    if (state.stock.atp < cost.atp) {
+      this.ui.toast(`Blueprint needs ${cost.atp} ATP in circulation.`, 'warn');
+      this.audio.error();
+      return;
+    }
+    let placed = 0;
+    let blocked = 0;
+    for (const p of bp.pipes) {
+      const r = placeBuilding(state, p.conduit ? 'conduit' : 'pipe', x + p.dx, y + p.dy);
+      if (r.ok) placed++;
+      else blocked++;
+    }
+    for (const b of bp.buildings) {
+      const r = placeBuilding(state, b.id, x + b.dx, y + b.dy);
+      if (r.ok) placed++;
+      else blocked++;
+    }
+    if (!placed) {
+      this.ui.toast('Nothing fits here.', 'warn');
+      this.audio.error();
+      return;
+    }
+    pushLog(state, `Blueprint stamped: ${placed} pieces${blocked ? `, ${blocked} blocked` : ''}.`, 'info');
+    if (blocked) this.ui.toast(`${placed} placed, ${blocked} blocked.`, 'warn');
+    this.audio.place();
+    this.ui.sync();
+  },
+
+  syncKeyGhost() {
+    if (!this.keyCursor || !this.buildId) return;
+    const r = canPlace(this.state, this.buildId, this.keyCursor.x, this.keyCursor.y);
+    this.ghost = { x: this.keyCursor.x, y: this.keyCursor.y, ok: r.ok, reason: r.reason };
+    this.hover = { x: this.keyCursor.x, y: this.keyCursor.y };
+  },
+
+  moveKeyCursor(dx, dy) {
+    if (!this.state) return;
+    const base = this.keyCursor || this.hover || { x: 22, y: 21 };
+    const x = Math.max(0, Math.min(this.state.map.w - 1, base.x + dx));
+    const y = Math.max(0, Math.min(this.state.map.h - 1, base.y + dy));
+    this.keyCursor = { x, y };
+    this.ghost = null;
+    this.syncKeyGhost();
+    this.ui.sync();
   },
 
   buyTech(id) {
@@ -157,9 +371,11 @@ const game = {
     if (state.colony.research < t.cost) return { ok: false, reason: 'Not enough research' };
     state.colony.research -= t.cost;
     state.techs.push(id);
+    recordAction(state, { t: 'tech', id });
     recomputeDerived(state);
     state.netDirty = true;
     pushLog(state, `Research complete: ${t.name}.`, 'good');
+    this.audio.tech();
     this.ui.toast(`Researched ${t.name}.`, 'good');
     this.ui.renderBuildList();
     return { ok: true };
@@ -180,20 +396,7 @@ const game = {
   async load(id) {
     const r = await loadSlot(id);
     if (!r.ok) return r;
-    this.state = r.state;
-    this.selectedUid = null;
-    this.buildId = null;
-    this.demolishMode = false;
-    this.paused = true;
-    this.speed = 1;
-    if (this.ui) {
-      this.ui.lastInspectorKey = '';
-      this.ui.lastLogKey = '';
-      this.ui.renderBuildList();
-      this.ui.toast('Colony record loaded.', 'good');
-      this.ui.sync();
-    }
-    this.renderer.centerOnStarter(this.state);
+    this.adoptState(r.state, 'Colony record loaded.');
     return r;
   },
 
@@ -202,25 +405,92 @@ const game = {
     this.ui.toast('Slot cleared.', 'info');
   },
 
-  newGame(seedInput) {
-    const seed = seedInput ? hashSeed(String(seedInput)) : Math.floor(Math.random() * 1e9);
-    const state = newStateFromSeed(seed);
-    state.seedLabel = seedInput ? String(seedInput) : String(seed);
+  adoptState(state, label) {
     this.state = state;
     this.selectedUid = null;
     this.buildId = null;
     this.demolishMode = false;
+    this.blueprintMode = null;
+    this.blueprintRect = null;
+    this.pipeDrag = null;
+    this.keyCursor = null;
+    this.ghost = null;
     this.paused = true;
     this.speed = 1;
     this.suppressEra = false;
+    canvas.classList.remove('building', 'demolishing');
     if (this.ui) {
       this.ui.lastInspectorKey = '';
       this.ui.lastLogKey = '';
+      this.ui.lastTutorialKey = '';
+      this.ui.modalKind = null;
+      this.ui.el.modals.hidden = true;
+      this.ui.el.modals.innerHTML = '';
       this.ui.renderBuildList();
       this.ui.sync();
+      if (label) this.ui.toast(label, 'good');
     }
     this.renderer.centerOnStarter(state);
+  },
+
+  newGame(seedInput, trait = 'balanced') {
+    const seed = seedInput ? hashSeed(String(seedInput)) : Math.floor(Math.random() * 1e9);
+    const label = seedInput ? String(seedInput) : String(seed);
+    const state = newStateFromSeed(seed, { trait, label });
+    this.adoptState(state, null);
+    // One step schedules the opening age so the player gets the briefing.
+    step(state);
+    if (this.ui) this.ui.sync();
     return state;
+  },
+
+  /* ---------- exchange ---------- */
+
+  download(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  },
+
+  exportSave() {
+    const day = Math.floor(this.state.tick / TICKS_PER_DAY) + 1;
+    this.download(`sokeri-day${day}-seed${this.state.seedLabel || this.state.seed}.json`, makeSaveFile(this.state, serialize));
+    this.ui.toast('Save file exported.', 'good');
+  },
+
+  exportReplay() {
+    const day = Math.floor(this.state.tick / TICKS_PER_DAY) + 1;
+    this.download(`sokeri-replay-day${day}.json`, makeReplay(this.state));
+    this.ui.toast(`Replay exported: seed plus ${(this.state.actions || []).length} commands.`, 'good');
+  },
+
+  async importData(data) {
+    try {
+      if (!data || typeof data !== 'object') return { ok: false, reason: 'Unreadable file.' };
+      if (data.kind === 'sokeri-save' && data.state && data.state.map) {
+        this.adoptState(deserialize(data.state), 'Imported colony.');
+        return { ok: true };
+      }
+      if (Array.isArray(data.actions) && (Number.isFinite(data.seed) || data.seedLabel)) {
+        const r = rebuildReplay(data);
+        this.adoptState(r.state, `Replay rebuilt to day ${r.day}.`);
+        if (r.skipped) this.ui.toast(`${r.skipped} commands could not be reproduced.`, 'warn');
+        return { ok: true };
+      }
+      if (data.map && data.colony) {
+        this.adoptState(deserialize(data), 'Imported colony.');
+        return { ok: true };
+      }
+      return { ok: false, reason: 'Not a SokeriColony save or replay.' };
+    } catch (err) {
+      return { ok: false, reason: `Import failed: ${err.message || err}` };
+    }
   },
 };
 
@@ -233,16 +503,18 @@ renderer.centerOnStarter = (state) => {
 async function boot() {
   const seedParam = params.get('seed');
   const demo = params.get('demo') === '1';
+  const traitParam = params.get('trait');
 
   if (demo) {
     const state = newStateFromSeed(20260214);
     buildDemo(state);
+    state.recordActions = false;
     game.state = state;
     game.suppressEra = true;
     game.paused = true;
     game.speed = 1;
   } else if (params.get('new') === '1' || seedParam) {
-    game.newGame(seedParam || '');
+    game.newGame(seedParam || '', traitParam || 'balanced');
   } else {
     const autos = await loadSlot('auto').catch(() => ({ ok: false }));
     if (autos && autos.ok) {
@@ -250,7 +522,7 @@ async function boot() {
       game.paused = true;
       game.speed = 1;
     } else {
-      game.newGame('');
+      game.newGame('', traitParam || 'balanced');
     }
   }
 
@@ -315,26 +587,57 @@ function frame(now) {
       selected: game.selectedUid,
       buildId: game.buildId,
       ghost: game.ghost,
+      keyCursor: game.keyCursor,
+      blueprintRect: game.blueprintRect,
+      blueprintGhost: game.blueprintMode === 'paste' ? { x: game.hover?.x ?? -99, y: game.hover?.y ?? -99, w: game.blueprint?.w || 0, h: game.blueprint?.h || 0 } : null,
+      contrast: game.settings.contrast,
+      reduceMotion: game.settings.reduceMotion,
     });
     uiAcc += dt;
     if (uiAcc >= 0.1) {
       uiAcc = 0;
       game.ui.sync();
+      if (game.audio) game.audio.crisisPulse(activeCrises(game.state).length > 0);
     }
   }
   requestAnimationFrame(frame);
 }
 
 /* ---------- input ---------- */
-let pointer = { down: false, moved: false, lastX: 0, lastY: 0, startX: 0, startY: 0, panning: false };
+let pointer = { down: false, moved: false, consumed: false, lastX: 0, lastY: 0, startX: 0, startY: 0, panning: false };
 let shiftHeld = false;
 const keys = new Set();
 
 window.addEventListener('keydown', (e) => {
   shiftHeld = e.shiftKey;
-  if (e.target.matches('input, textarea')) return;
+  const tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) keys.add(k);
+  const modals = document.getElementById('modals');
+  if (modals && !modals.hidden) return;
+
+  const arrows = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] };
+  if (arrows[k] && (game.buildId || game.demolishMode)) {
+    e.preventDefault();
+    game.moveKeyCursor(arrows[k][0], arrows[k][1]);
+    return;
+  }
+  if (k === 'enter' && game.keyCursor && (game.buildId || game.demolishMode)) {
+    e.preventDefault();
+    if (game.buildId) game.placeAt(game.keyCursor.x, game.keyCursor.y);
+    else game.demolishAt(game.keyCursor.x, game.keyCursor.y);
+    return;
+  }
+  if (k === 'c') {
+    e.preventDefault();
+    game.startBlueprintCopy();
+    return;
+  }
+  if (k === 'v') {
+    e.preventDefault();
+    game.startBlueprintPaste();
+  }
 });
 window.addEventListener('keyup', (e) => {
   shiftHeld = e.shiftKey;
@@ -342,44 +645,96 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => keys.clear());
 
+window.addEventListener('pointerdown', () => game.audio?.ensure(), { once: true });
+
 canvas.addEventListener('pointerdown', (e) => {
-  canvas.setPointerCapture?.(e.pointerId);
+  game.audio?.ensure();
+  try {
+    canvas.setPointerCapture?.(e.pointerId);
+  } catch {
+    /* Synthetic or already-released pointers cannot be captured. */
+  }
   pointer.down = true;
   pointer.moved = false;
+  pointer.consumed = false;
   pointer.lastX = e.clientX;
   pointer.lastY = e.clientY;
   pointer.startX = e.clientX;
   pointer.startY = e.clientY;
   pointer.panning = e.button === 1 || e.button === 2 || e.shiftKey;
   if (e.button === 0 && !pointer.panning) canvas.classList.add('dragging');
+  if (e.button !== 0 || pointer.panning || !game.state) return;
+
+  const tile = renderer.pick(e.clientX, e.clientY);
+  if (game.blueprintMode === 'copy') {
+    game.blueprintRect = { a: tile, b: tile };
+    return;
+  }
+  if (game.blueprintMode === 'paste') {
+    game.stampAt(tile.x, tile.y);
+    pointer.consumed = true;
+    return;
+  }
+  if (game.buildId === 'pipe' || game.buildId === 'conduit') {
+    game.pipeDrag = { last: null };
+    game.placeAt(tile.x, tile.y);
+    if (game.buildId) game.pipeDrag.last = { x: tile.x, y: tile.y };
+    else game.pipeDrag = null;
+    pointer.consumed = true;
+    return;
+  }
+  if (game.demolishMode && pipeAt(game.state, tile.x, tile.y)) {
+    game.pipeDrag = { demolish: true, last: tile };
+    game.demolishPipeAt(tile.x, tile.y);
+    pointer.moved = true;
+  }
 });
 
 canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - pointer.lastX;
   const dy = e.clientY - pointer.lastY;
+  const tile = renderer.pick(e.clientX, e.clientY);
+
   if (pointer.down) {
-    const travel = Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY);
-    if (pointer.panning || travel > 4) {
-      pointer.panning = true;
-      pointer.moved = true;
-      renderer.cam.x += dx;
-      renderer.cam.y += dy;
+    if (game.blueprintRect) {
+      game.blueprintRect.b = tile;
+    } else if (game.pipeDrag) {
+      if (game.pipeDrag.demolish) game.demolishPipeAt(tile.x, tile.y);
+      else game.layPipeTo(tile.x, tile.y);
+    } else {
+      const travel = Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY);
+      if (pointer.panning || travel > 4) {
+        pointer.panning = true;
+        pointer.moved = true;
+        renderer.cam.x += dx;
+        renderer.cam.y += dy;
+      }
     }
   }
   pointer.lastX = e.clientX;
   pointer.lastY = e.clientY;
 
-  const tile = renderer.pick(e.clientX, e.clientY);
   game.hover = tile;
   updateGhost(tile);
   updatePointerTooltip(tile, e.clientX, e.clientY);
 });
 
 canvas.addEventListener('pointerup', (e) => {
-  const wasDrag = pointer.moved;
+  const wasDrag = pointer.moved || !!game.pipeDrag;
   pointer.down = false;
   pointer.panning = false;
   canvas.classList.remove('dragging');
+  if (game.blueprintRect) {
+    const rect = game.blueprintRect;
+    game.blueprintRect = null;
+    if (rect) game.finishBlueprintCopy(rect.a, rect.b);
+    return;
+  }
+  if (game.pipeDrag) {
+    game.pipeDrag = null;
+    return;
+  }
+  if (pointer.consumed) return;
   if (!wasDrag && e.button === 0 && game.state) {
     const tile = renderer.pick(e.clientX, e.clientY);
     if (game.buildId) game.placeAt(tile.x, tile.y);
@@ -414,7 +769,7 @@ canvas.addEventListener('wheel', (e) => {
 
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
-  if (game.buildId || game.demolishMode) game.cancelBuild();
+  if (game.buildId || game.demolishMode || game.blueprintMode) game.cancelBuild();
   else game.selectBuilding(null);
 });
 
@@ -422,7 +777,7 @@ window.addEventListener('resize', () => renderer.resize());
 
 function updateGhost(tile) {
   if (!game.state || !game.buildId) {
-    game.ghost = null;
+    if (!game.keyCursor || !game.buildId) game.ghost = null;
     return;
   }
   const r = canPlace(game.state, game.buildId, tile.x, tile.y);
@@ -431,7 +786,7 @@ function updateGhost(tile) {
 
 function updatePointerTooltip(tile, cx, cy) {
   if (!game.state) return;
-  if (game.buildId) {
+  if (game.buildId || game.blueprintMode) {
     game.ui.hideTooltip();
     return;
   }
@@ -469,6 +824,7 @@ function regionAt(x, y) {
 // Keyboard camera panning.
 setInterval(() => {
   if (!game.state) return;
+  if (game.buildId || game.demolishMode) return;
   const cam = renderer.cam;
   const speed = 14;
   if (keys.has('w') || keys.has('arrowup')) cam.y += speed;

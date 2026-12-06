@@ -541,3 +541,130 @@ function has(s, id) {
 function count(s, id) {
   return s.buildingCounts[id] || 0;
 }
+
+/**
+ * Host traits rewrite the run's baseline pressure. They are chosen when the
+ * colony is founded and stored in the save so a replay reproduces them.
+ */
+export const HOST_TRAITS = {
+  balanced: {
+    id: 'balanced',
+    name: 'Balanced',
+    blurb: 'A healthy, unremarkable host. The intended baseline run.',
+    demand: 1,
+    intake: 1,
+    protein: 1,
+    crisis: 1,
+    viability: 100,
+    lipids: 900,
+  },
+  athlete: {
+    id: 'athlete',
+    name: 'Athlete',
+    blurb: 'High turnover: ATP demand +20%, but glucose and protein supply +10%.',
+    demand: 1.2,
+    intake: 1.08,
+    protein: 1.1,
+    crisis: 1,
+    viability: 100,
+    lipids: 1100,
+  },
+  diabetic: {
+    id: 'diabetic',
+    name: 'Insulin-Resistant',
+    blurb: 'Glucose intake -20% and crises 20% harsher, but adipose reserves are 50% larger.',
+    demand: 1,
+    intake: 0.8,
+    protein: 1,
+    crisis: 1.2,
+    viability: 100,
+    lipids: 1350,
+  },
+  convalescent: {
+    id: 'convalescent',
+    name: 'Convalescent',
+    blurb: 'Fragile start at 85 viability with slightly lower demand and thin reserves.',
+    demand: 0.95,
+    intake: 1,
+    protein: 1,
+    crisis: 1,
+    viability: 85,
+    lipids: 720,
+  },
+};
+
+export const HOST_TRAIT_ORDER = ['balanced', 'athlete', 'diabetic', 'convalescent'];
+
+/**
+ * Optional host goals: two are drawn per run from this pool, seeded so the same
+ * seed always offers the same pair.
+ */
+export const GOAL_POOL = [
+  {
+    id: 'pop40',
+    text: 'Grow the administration to 40 cells.',
+    research: 220,
+    protein: 140,
+    check: (s) => s.colony.pop >= 40,
+  },
+  {
+    id: 'gly400',
+    text: 'Hold 400 glycogen in depots at once.',
+    research: 180,
+    protein: 120,
+    check: (s) => s.stock.glycogen >= 400,
+  },
+  {
+    id: 'mito6',
+    text: 'Operate six mitochondria at the same time.',
+    research: 160,
+    protein: 110,
+    check: (s) => count(s, 'mitochondrion') >= 6,
+  },
+  {
+    id: 'sensor3',
+    text: 'Cover the host with three sensor towers.',
+    research: 200,
+    protein: 100,
+    check: (s) => count(s, 'sensor_tower') >= 3,
+  },
+  {
+    id: 'protein500',
+    text: 'Bank 500 protein in the administration.',
+    research: 180,
+    protein: 0,
+    check: (s) => s.colony.proteinBank >= 500,
+  },
+  {
+    id: 'lactate0',
+    text: 'Reach day 15 with under 10 pooled lactate.',
+    research: 210,
+    protein: 120,
+    check: (s) => s.tick >= 14 * TICKS_PER_DAY && s.stock.lactate < 10,
+  },
+  {
+    id: 'viable20',
+    text: 'Hold viability at 90 or better on day 20.',
+    research: 250,
+    protein: 150,
+    check: (s) => s.tick >= 19 * TICKS_PER_DAY && s.colony.viability >= 90,
+  },
+  {
+    id: 'immune80',
+    text: 'Mature immunity to 80 before the winter.',
+    research: 190,
+    protein: 130,
+    check: (s) => s.tick < 20 * TICKS_PER_DAY && s.colony.immunity >= 80,
+  },
+];
+
+export function goalsForSeed(seed) {
+  const a = Math.abs(Math.floor(seed)) % GOAL_POOL.length;
+  let b = Math.floor(Math.abs(Math.floor(seed)) / GOAL_POOL.length) % GOAL_POOL.length;
+  if (b === a) b = (b + 1) % GOAL_POOL.length;
+  return [GOAL_POOL[a], GOAL_POOL[b]].map((g) => ({ id: g.id, done: false }));
+}
+
+export function goalDef(id) {
+  return GOAL_POOL.find((g) => g.id === id) || null;
+}

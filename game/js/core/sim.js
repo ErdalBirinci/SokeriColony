@@ -1,6 +1,6 @@
-import { TICK, TICKS_PER_DAY, AGES, CRISIS_INFO, STRUCTURE, RESOURCES, DAY_SECONDS } from './content.js';
+import { TICK, TICKS_PER_DAY, AGES, CRISIS_INFO, STRUCTURE, RESOURCES, DAY_SECONDS, goalDef } from './content.js';
 import { IO } from './io.js';
-import { emptyBag, computeStock, pushLog, dayOf } from './state.js';
+import { emptyBag, computeStock, pushLog, dayOf, hostOf } from './state.js';
 import { flowStep, pullFromPorts, pushToPorts, rebuildNetworks, injectGlobal, freeSpace } from './logistics.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -158,6 +158,7 @@ export function step(state) {
   r.lactateOut = lerp(r.lactateOut, acc.consumed.lactate / dt, k);
 
   checkObjectives(state);
+  checkHostGoals(state);
   if (state.tick % 600 === 0) state.autosaveRequest = true;
 
   if (dayOf(state) > 27 && !state.victory) {
@@ -220,6 +221,12 @@ function currentCrisisMods(state) {
     }
   }
   cm.resist = resist;
+  // Host profile: baseline pressure the player chose (or was given).
+  const host = hostOf(state);
+  cm.demand *= host.demand;
+  cm.intake *= host.intake * (state.mods.intake || 1);
+  cm.protein *= host.protein;
+  cm.resist = resist * host.crisis;
   return cm;
 }
 
@@ -565,6 +572,27 @@ function checkObjectives(state) {
       state.messages.objective = { text: obj.text, research: obj.research };
       pushLog(state, `Objective complete: ${obj.text}`, 'good');
     }
+  }
+}
+
+function checkHostGoals(state) {
+  if (!state.goals || !state.goals.length) return;
+  for (const goal of state.goals) {
+    if (goal.done) continue;
+    const def = goalDef(goal.id);
+    if (!def) continue;
+    let done = false;
+    try {
+      done = !!def.check(state);
+    } catch {
+      done = false;
+    }
+    if (!done) continue;
+    goal.done = true;
+    state.colony.research += def.research || 0;
+    state.colony.proteinBank += def.protein || 0;
+    state.messages.goal = { text: def.text, research: def.research, protein: def.protein };
+    pushLog(state, `Host goal complete: ${def.text}`, 'good');
   }
 }
 

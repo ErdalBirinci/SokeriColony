@@ -1,12 +1,13 @@
 import { icon } from './icons.js';
 import {
   RES, RESOURCES, STRUCTURES, STRUCTURE, CATEGORIES, TECHS, TECH, AGES, CRISIS_INFO,
-  TILE_INFO, REGIONS, TICKS_PER_DAY,
+  TILE_INFO, REGIONS, TICKS_PER_DAY, HOST_TRAITS, HOST_TRAIT_ORDER, GOAL_POOL,
 } from '../core/content.js';
 import { costOf, canAfford, regionAtCell, tileAt } from '../core/state.js';
 import { activeCrises, nextCrises, depotCapacity } from '../core/sim.js';
 import { portsConnected } from '../core/logistics.js';
 import { listSlots, describeSlot, SLOT_IDS } from '../core/save.js';
+import { TUTORIAL_STEPS, tutorialProgress } from './tutorial.js';
 
 const fmt = (n, d = 1) => {
   if (!Number.isFinite(n)) return '0';
@@ -28,6 +29,7 @@ export class UI {
     this.lastInspectorKey = '';
     this.pendingEra = null;
     this.modalKind = null;
+    this.lastTutorialKey = '';
   }
 
   mount() {
@@ -53,6 +55,11 @@ export class UI {
       btnDemolish: document.getElementById('btn-demolish'),
       readout: document.getElementById('metabolic-readout'),
       boot: document.getElementById('boot'),
+      tutorial: document.getElementById('tutorial'),
+      bpCopy: document.getElementById('btn-bp-copy'),
+      bpPaste: document.getElementById('btn-bp-paste'),
+      bpInfo: document.getElementById('bp-info'),
+      btnSound: document.getElementById('btn-sound'),
     };
 
     this.buildChips();
@@ -109,6 +116,18 @@ export class UI {
     });
 
     document.getElementById('btn-menu').addEventListener('click', () => this.openMenu());
+    this.el.btnSound.addEventListener('click', () => this.game.setSetting('sound', !this.game.settings.sound));
+    this.el.bpCopy.addEventListener('click', () => this.game.startBlueprintCopy());
+    this.el.bpPaste.addEventListener('click', () => this.game.startBlueprintPaste());
+    this.el.tutorial.addEventListener('click', (e) => {
+      if (e.target.closest('[data-action="skip-tutorial"]')) this.game.setSetting('tutorialDone', true);
+    });
+    this.el.modals.addEventListener('change', (e) => {
+      if (e.target.id !== 'import-file') return;
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (file) this.importFile(file);
+    });
     document.getElementById('btn-tech').addEventListener('click', () => this.openModal('tech'));
     document.getElementById('btn-objectives').addEventListener('click', () => this.openModal('objectives'));
     document.getElementById('btn-help').addEventListener('click', () => this.openModal('manual'));
@@ -160,7 +179,8 @@ export class UI {
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.target.matches('input, textarea')) return;
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const k = e.key.toLowerCase();
       if (k === 'escape') {
         if (this.modalKind && this.modalKind !== 'era' && this.modalKind !== 'end') this.closeModal();
@@ -220,7 +240,50 @@ export class UI {
     this.syncInspector();
     this.syncLog();
     this.syncCrisis();
+    this.renderTutorial();
+    this.syncBlueprint();
+    this.syncSound();
     this.consumeMessages();
+  }
+
+  renderTutorial() {
+    const el = this.el.tutorial;
+    if (!el) return;
+    const p = tutorialProgress(this.game.state);
+    const hidden = p.complete || this.game.settings.tutorialDone;
+    el.hidden = hidden;
+    if (hidden) return;
+    const key = `${p.index}`;
+    if (key === this.lastTutorialKey) return;
+    this.lastTutorialKey = key;
+    const dots = TUTORIAL_STEPS.map((s, i) => `<i class="${i < p.index ? 'done' : i === p.index ? 'now' : ''}"></i>`).join('');
+    el.innerHTML = `
+      <div class="tut-head">
+        <span>Field training ${p.index + 1}/${p.total}</span>
+        <button type="button" class="tut-skip" data-action="skip-tutorial">Skip</button>
+      </div>
+      <b>${p.step.title}</b>
+      <p>${p.step.body}</p>
+      <div class="tut-dots">${dots}</div>`;
+  }
+
+  syncBlueprint() {
+    if (!this.el.bpPaste) return;
+    const bp = this.game.blueprint;
+    this.el.bpPaste.disabled = !bp;
+    this.el.bpCopy.classList.toggle('active', this.game.blueprintMode === 'copy');
+    this.el.bpPaste.classList.toggle('active', this.game.blueprintMode === 'paste');
+    const info = !bp
+      ? 'copy a layout to reuse it'
+      : `${bp.w}×${bp.h} · ${bp.pipes.length} pipes · ${bp.buildings.length} structures`;
+    if (this.el.bpInfo.textContent !== info) this.el.bpInfo.textContent = info;
+  }
+
+  syncSound() {
+    if (!this.el.btnSound) return;
+    const on = !!this.game.settings.sound;
+    this.el.btnSound.setAttribute('aria-pressed', String(on));
+    this.el.btnSound.classList.toggle('muted', !on);
   }
 
   updateBuildStates() {
@@ -392,6 +455,7 @@ export class UI {
     const m = state.messages || {};
     if (m.era) {
       this.pendingEra = m.era;
+      this.game.audio?.chime();
       delete m.era;
       if (this.game.started) {
         this.game.pauseForModal();
@@ -400,7 +464,13 @@ export class UI {
     }
     if (m.objective) {
       this.toast(`Objective complete — ${m.objective.text} (+${m.objective.research} research)`, 'good');
+      this.game.audio?.tech();
       delete m.objective;
+    }
+    if (m.goal) {
+      this.toast(`Host goal complete — ${m.goal.text} (+${m.goal.research} RP${m.goal.protein ? `, +${m.goal.protein} PRT` : ''})`, 'good');
+      this.game.audio?.tech();
+      delete m.goal;
     }
     if (m.crisisWarning) {
       this.toast(`Forecast: ${m.crisisWarning.name} in ${clockLabel(m.crisisWarning.ticks)}.`, 'warn');
@@ -408,9 +478,11 @@ export class UI {
     }
     if (m.crisis) {
       this.toast(`${m.crisis.name} has begun.`, 'bad');
+      this.game.audio?.alarm();
       delete m.crisis;
     }
     if (m.defeat || m.victory) {
+      this.game.audio?.chime();
       this.game.pauseForModal();
       this.openModal('end');
       delete m.defeat;
@@ -485,6 +557,7 @@ export class UI {
     if (kind === 'objectives') return this.objectivesModal();
     if (kind === 'manual') return this.manualModal();
     if (kind === 'menu') return this.menuModal();
+    if (kind === 'settings') return this.settingsModal();
     if (kind === 'era') return this.eraModal();
     if (kind === 'end') return this.endModal();
     return '';
@@ -510,6 +583,8 @@ export class UI {
         <div class="slot"><div><h3>Technology</h3><small>${this.game.state.colony.research.toFixed(0)} research available</small></div><div class="slot-actions"><button class="btn small" data-action="open-tech">Research</button></div></div>
         <div class="slot"><div><h3>Objectives and forecast</h3><small>${AGES[this.game.state.era ?? 0].name}</small></div><div class="slot-actions"><button class="btn small" data-action="open-objectives">View</button></div></div>
         <div class="slot"><div><h3>Field manual</h3><small>Controls, supply rules, crises</small></div><div class="slot-actions"><button class="btn small" data-action="open-manual">Open</button></div></div>
+        <div class="slot"><div><h3>Settings</h3><small>Sound, reduced motion, contrast palette</small></div><div class="slot-actions"><button class="btn small" data-action="open-settings">Adjust</button></div></div>
+        <div class="slot"><div><h3>Host profile</h3><small>${this.hostSummary()}</small></div><div class="slot-actions"><button class="btn small" data-action="open-objectives">Host goals</button></div></div>
         <div class="slot"><div><h3>Abandon colony</h3><small>Start a new host with a fresh seed</small></div><div class="slot-actions"><button class="btn small danger" data-action="open-saves">New colony</button></div></div>
       </div>`;
     return this.shell('menu', 'Administration', 'Paused', body, `<span style="margin-right:auto;color:var(--faint);font-size:10px">SokeriColony · deterministic build</span><button class="btn" data-close>Resume</button>`);
@@ -562,11 +637,23 @@ export class UI {
     const activeHtml = active.length
       ? active.map((c) => `<div class="crisis-row"><b style="color:#f0a3a3">${CRISIS_INFO[c.kind]?.name || c.name}</b><span>${CRISIS_INFO[c.kind]?.blurb || ''}</span><span class="when">${clockLabel(c.endTick - state.tick)} left</span></div>`).join('')
       : '<p class="manual-note" style="margin:0">The host is currently stable.</p>';
+    const host = HOST_TRAITS[state.host?.id] || HOST_TRAITS.balanced;
+    const goals = (state.goals || [])
+      .map((g) => {
+        const def = GOAL_POOL.find((x) => x.id === g.id);
+        if (!def) return '';
+        return `<div class="obj ${g.done ? 'done' : ''}"><span class="tick">✓</span><span>${def.text}</span><span class="reward">+${def.research} RP${def.protein ? ` · +${def.protein} PRT` : ''}</span></div>`;
+      })
+      .join('');
     const body = `
       <p class="section-label">${age.name} · day ${age.startDay}–${age.endDay}</p>
       <p class="manual-note">${age.brief}</p>
+      <p class="section-label">Host profile · ${host.name}</p>
+      <p class="manual-note">${host.blurb}</p>
       <p class="section-label">Objectives</p>
       <div class="obj-list">${objs}</div>
+      <p class="section-label" style="margin-top:14px">Host goals · optional</p>
+      <div class="obj-list">${goals || '<p class="manual-note" style="margin:0">No optional goals in this run.</p>'}</div>
       <p class="section-label">Active crises</p>
       ${activeHtml}
       <p class="section-label" style="margin-top:16px">Forecast ${sensors ? `· ${sensors} sensor tower${sensors > 1 ? 's' : ''}` : ''}</p>
@@ -587,6 +674,9 @@ export class UI {
             <dt>Left click</dt><dd>Select a structure</dd>
             <dt>Space</dt><dd>Pause and resume</dd>
             <dt>1 / 2 / 3</dt><dd>Speed 1×, 2×, 4×</dd>
+            <dt>Drag</dt><dd>Lay a run of pipes, or demolish along a run</dd>
+            <dt>C / V</dt><dd>Copy an area, then paste the layout</dd>
+            <dt>Arrows + Enter</dt><dd>Move the placement cursor, then build</dd>
             <dt>D</dt><dd>Demolish mode</dd>
             <dt>Esc</dt><dd>Cancel build, close panel</dd>
             <dt>T / O / ?</dt><dd>Technology, objectives, manual</dd>
@@ -656,6 +746,9 @@ export class UI {
         </div>
       </div>`;
     };
+    const traitOptions = HOST_TRAIT_ORDER.map(
+      (id) => `<option value="${id}"${id === (this.game.state.host?.id || 'balanced') ? ' selected' : ''}>${HOST_TRAITS[id].name}</option>`,
+    ).join('');
     const body = `
       <p class="section-label">Save slots · IndexedDB</p>
       <div class="slots">
@@ -664,13 +757,58 @@ export class UI {
         ${row('slot3', 'Slot III')}
         ${row('auto', 'Autosave')}
       </div>
+      <p class="section-label">Exchange</p>
+      <div class="slots">
+        <div class="slot"><div><h3>Export current colony</h3><small>Snapshot JSON that can be imported on another machine</small></div>
+          <div class="slot-actions"><button class="btn small" data-action="export-save">Save file</button><button class="btn small" data-action="export-replay">Replay file</button></div></div>
+        <div class="slot"><div><h3>Import</h3><small>Accepts a save file or a replay (seed + commands)</small></div>
+          <div class="slot-actions"><button class="btn small" data-action="import-save">Choose file</button></div></div>
+      </div>
+      <input type="file" id="import-file" accept="application/json,.json" hidden />
       <p class="section-label">New colony</p>
       <div class="newgame">
         <input id="seed-input" placeholder="seed (blank for random)" aria-label="Seed" />
+        <select id="trait-select" aria-label="Host profile">${traitOptions}</select>
         <button class="btn primary" data-action="new-game">Start new host</button>
       </div>
-      <p class="manual-note" style="margin-top:14px;font-size:10.5px">Saves are deterministic snapshots. The same seed and the same build order always produce the same host.</p>`;
+      <p class="manual-note" style="margin-top:14px;font-size:10.5px">Saves are deterministic snapshots. The same seed, host profile and build order always produce the same host.</p>`;
     this.el.modals.innerHTML = this.shell('saves', 'Administration', 'Colony records', body, `<button class="btn" data-close>Back</button>`);
+  }
+
+  hostSummary() {
+    const state = this.game.state;
+    const host = HOST_TRAITS[state.host?.id] || HOST_TRAITS.balanced;
+    const done = (state.goals || []).filter((g) => g.done).length;
+    return `${host.name} · ${done}/${(state.goals || []).length} host goals met`;
+  }
+
+  settingsModal() {
+    const s = this.game.settings;
+    const row = (label, sub, action, on) => `<div class="slot"><div><h3>${label}</h3><small>${sub}</small></div>
+      <div class="slot-actions"><button class="btn small ${on ? 'primary' : ''}" data-action="${action}" aria-pressed="${on}">${on ? 'On' : 'Off'}</button></div></div>`;
+    const body = `
+      <p class="section-label">Audio</p>
+      <div class="slots">${row('Sound', 'Metabolic hum, build cues, crisis alarms', 'toggle-sound', s.sound)}</div>
+      <p class="section-label">Accessibility</p>
+      <div class="slots">
+        ${row('Reduced motion', 'Stops pulsing glows and long interface transitions', 'toggle-motion', s.reduceMotion)}
+        ${row('High-contrast palette', 'Colour-blind-safe resource palette in the map and the readouts', 'toggle-contrast', s.contrast)}
+      </div>
+      <p class="section-label">Keyboard placement</p>
+      <p class="manual-note">Select a structure, then use the arrow keys to move the placement cursor and Enter to build. C copies an area, V pastes it, Esc leaves the mode.</p>`;
+    return this.shell('settings', 'System', 'Settings', body, `<button class="btn" data-close>Back</button>`);
+  }
+
+  async importFile(file) {
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      this.closeModal();
+      const r = await this.game.importData(data);
+      if (!r.ok) this.toast(r.reason || 'That file could not be read.', 'bad');
+    } catch {
+      this.toast('That file is not a SokeriColony save or replay.', 'bad');
+    }
   }
 
   handleModalAction(act) {
@@ -679,6 +817,26 @@ export class UI {
     if (a === 'open-objectives') return this.openModal('objectives');
     if (a === 'open-manual') return this.openModal('manual');
     if (a === 'open-saves') return this.openModal('saves');
+    if (a === 'open-settings') return this.openModal('settings');
+    if (a === 'toggle-sound' || a === 'toggle-motion' || a === 'toggle-contrast') {
+      const key = { 'toggle-sound': 'sound', 'toggle-motion': 'reduceMotion', 'toggle-contrast': 'contrast' }[a];
+      this.game.setSetting(key, !this.game.settings[key]);
+      this.refreshModal();
+      return;
+    }
+    if (a === 'export-save') {
+      this.game.exportSave();
+      return;
+    }
+    if (a === 'export-replay') {
+      this.game.exportReplay();
+      return;
+    }
+    if (a === 'import-save') {
+      const input = this.el.modals.querySelector('#import-file');
+      if (input) input.click();
+      return;
+    }
     if (a === 'buy-tech') {
       const r = this.game.buyTech(act.dataset.id);
       if (!r.ok) this.toast(r.reason || 'Cannot research that yet.', 'warn');
@@ -688,8 +846,9 @@ export class UI {
     if (a === 'new-game') {
       const input = document.getElementById('seed-input');
       const seed = input && input.value.trim() ? input.value.trim() : '';
+      const trait = document.getElementById('trait-select')?.value || 'balanced';
       this.closeModal();
-      this.game.newGame(seed);
+      this.game.newGame(seed, trait);
       return;
     }
     if (a === 'save-slot') {

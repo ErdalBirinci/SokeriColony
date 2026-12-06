@@ -74,6 +74,8 @@ export class Renderer {
   render(state, time, ui) {
     const ctx = this.ctx;
     const { cam, w, h, dpr } = this;
+    this.contrast = !!ui.contrast;
+    if (ui.reduceMotion) time = 0;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
@@ -293,7 +295,7 @@ export class Renderer {
 
       if (dominant) {
         ctx.save();
-        ctx.strokeStyle = RES[dominant].color;
+        ctx.strokeStyle = (this.contrast && CONTRAST_RES[dominant]) || RES[dominant].color;
         ctx.globalAlpha = 0.55;
         ctx.lineWidth = width * 0.34;
         for (const p of links) {
@@ -660,6 +662,46 @@ export class Renderer {
         ctx.restore();
       }
     }
+
+    if (ui.keyCursor) {
+      ctx.save();
+      diamondPath(ctx, ui.keyCursor.x, ui.keyCursor.y);
+      ctx.strokeStyle = 'rgba(130, 220, 255, 0.95)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (ui.blueprintRect) {
+      const { a, b } = ui.blueprintRect;
+      const x = Math.min(a.x, b.x);
+      const y = Math.min(a.y, b.y);
+      const w = Math.abs(a.x - b.x) + 1;
+      const h = Math.abs(a.y - b.y) + 1;
+      ctx.save();
+      diamondPath(ctx, x, y, w, h);
+      ctx.fillStyle = 'rgba(130, 200, 255, 0.13)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150, 215, 255, 0.95)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (ui.blueprintGhost && ui.blueprintGhost.w > 0) {
+      const g = ui.blueprintGhost;
+      ctx.save();
+      diamondPath(ctx, g.x, g.y, g.w, g.h);
+      ctx.fillStyle = 'rgba(120, 235, 170, 0.16)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(140, 255, 190, 0.9)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   drawVignette(ctx, state) {
@@ -681,6 +723,17 @@ export class Renderer {
     }
   }
 }
+
+// Okabe-Ito: distinguishable for the common forms of colour blindness.
+const CONTRAST_RES = {
+  glucose: '#0072b2',
+  oxygen: '#56b4e9',
+  atp: '#e69f00',
+  glycogen: '#009e73',
+  lactate: '#cc79a7',
+  protein: '#d55e00',
+  lipids: '#f0e442',
+};
 
 function shade(hex, amt) {
   const c = hex.replace('#', '');

@@ -585,8 +585,11 @@ const game = {
   /** The opening age briefing waits behind the start screen. */
   flushEraBriefing() {
     if (!this.ui || !this.ui.pendingEra) return;
+    // Never stack the briefing on top of another dialog; it keeps waiting.
+    if (this.ui.modalKind) return;
     this.pauseForModal();
     this.ui.openModal('era');
+    this.ui.pendingEra = null;
   },
 
   /* ---------- exchange ---------- */

@@ -1,8 +1,9 @@
 import { icon } from './icons.js';
 import {
   RES, RESOURCES, STRUCTURES, STRUCTURE, CATEGORIES, TECHS, TECH, AGES, CRISIS_INFO,
-  TILE_INFO, REGIONS, TICKS_PER_DAY, HOST_TRAITS, HOST_TRAIT_ORDER, GOAL_POOL,
+  TILE_INFO, TILE, REGIONS, TICKS_PER_DAY, HOST_TRAITS, HOST_TRAIT_ORDER, GOAL_POOL,
 } from '../core/content.js';
+import { project } from '../render/iso.js';
 import { costOf, canAfford, regionAtCell, tileAt } from '../core/state.js';
 import { activeCrises, nextCrises, depotCapacity } from '../core/sim.js';
 import { portsConnected } from '../core/logistics.js';
@@ -166,7 +167,7 @@ export class UI {
       const a = act.dataset.action;
       if (a === 'tour-next') this.advanceTour(true);
       else if (a === 'tour-show') this.showStep();
-      else if (a === 'tour-highlight') this.highlight(this.currentStep()?.target);
+      else if (a === 'tour-highlight') this.highlightForStep(this.currentStep());
       else if (a === 'tour-end') this.endTour();
     });
     this.el.modals.addEventListener('change', (e) => {
@@ -304,6 +305,8 @@ export class UI {
     this.syncReadout();
     this.syncInspector();
     this.syncLens();
+    // A canceled build must not leave a marker on the map.
+    if (this.mapHighlight && !this.game.buildId) this.clearHighlight();
     this.syncCoach();
     this.syncLog();
     this.syncCrisis();
@@ -346,6 +349,7 @@ export class UI {
     const key = `${i}:${step.id}`;
     if (key !== this.tourKey) {
       this.tourKey = key;
+      this.clearHighlight();
       const dots = TUTORIAL_STEPS.map((s, n) => `<i class="${n < i ? 'done' : n === i ? 'now' : ''}"></i>`).join('');
       el.innerHTML = `
         <div class="tour-top">
@@ -373,6 +377,7 @@ export class UI {
       }
       this.announce(`Lesson ${i + 1} of ${TUTORIAL_LENGTH}. ${step.title}`);
     }
+    this.syncMapHighlight();
     if (!step.manual && stepComplete(step, this.game.state, this.game)) this.advanceTour();
   }
 
@@ -391,6 +396,8 @@ export class UI {
     if (!silent) this.toast(`Lesson cleared. Next: ${TUTORIAL_STEPS[next].title}.`, 'good');
     this.syncTour();
     this.advancing = false;
+    // An age briefing that arrived mid-lesson waits for this break.
+    this.game.flushEraBriefing();
   }
 
   completeTour() {
@@ -408,6 +415,7 @@ export class UI {
     if (this.el.tour) this.el.tour.hidden = true;
     this.clearHighlight();
     this.toast('Guided start ended. The field manual is under ? any time.', 'warn');
+    this.game.flushEraBriefing();
   }
 
   restartTour() {
@@ -431,7 +439,7 @@ export class UI {
       this.renderBuildList();
       this.game.beginBuild(act.id);
       this.toast(`${act.def.name} armed. Click the map to place it.`, 'info');
-      if (step.target) this.highlight(step.target);
+      this.highlightForStep(step);
       return;
     }
     if (act && act.kind === 'open') {
@@ -439,7 +447,122 @@ export class UI {
       return;
     }
     if (act && act.kind === 'speed') this.game.setSpeed(Number(act.arg) || 1);
-    if (step.target) this.highlight(step.target);
+    this.highlightForStep(step);
+  }
+
+  /** Point at a map cell when the lesson names one, otherwise at the HUD. */
+  highlightForStep(step) {
+    if (!step) return;
+    if (step.tile) {
+      const tile = this.bestTileFor(step.tile);
+      if (tile) {
+        this.highlightTile(tile);
+        return;
+      }
+    }
+    this.highlight(step.target);
+  }
+
+  /**
+   * The nearest free tile of a kind, preferring one the circulation already
+   * touches so the structure works the moment it lands.
+   */
+  bestTileFor(kind) {
+    const s = this.game.state;
+    const cam = this.game.renderer?.cam;
+    const canvas = this.game.canvas || document.getElementById('world');
+    if (!s || !cam || !canvas) return null;
+    const want = { capillary: TILE.CAPILLARY, airway: TILE.AIRWAY, vessel: TILE.VESSEL }[kind];
+    if (want === undefined) return null;
+    const W = s.map.w;
+    let best = null;
+    let bestScore = Infinity;
+    for (let y = 0; y < s.map.h; y++) {
+      for (let x = 0; x < W; x++) {
+        if (s.map.tiles[y * W + x] !== want) continue;
+        if (s.pipes[y * W + x]) continue;
+        if (s.buildings.some((b) => x >= b.x && x < b.x + (b.w || 1) && y >= b.y && y < b.y + (b.h || 1))) continue;
+        let touches = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < s.map.h && s.pipes[ny * W + nx]) touches++; } // prettier-ignore
+        // Cam is measured from the canvas centre, so an offset of zero is
+        // the middle of the screen the player is looking at.
+        const px = (x - y) * 32 * cam.zoom + cam.x;
+        const py = (x + y) * 16 * cam.zoom + cam.y;
+        const score = Math.hypot(px, py) - touches * 500;
+        if (score < bestScore) {
+          bestScore = score;
+          best = { x, y };
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Client-pixel box of one map diamond. */
+  tileScreenRect(x, y) {
+    const canvas = this.game.canvas || document.getElementById('world');
+    const cam = this.game.renderer?.cam;
+    if (!canvas || !cam) return null;
+    const r = canvas.getBoundingClientRect();
+    const cx = r.left + r.width / 2 + cam.x;
+    const cy = r.top + r.height / 2 + cam.y;
+    const pts = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]].map(([tx, ty]) => {
+      const p = project(tx, ty);
+      return { x: cx + p.x * cam.zoom, y: cy + p.y * cam.zoom };
+    });
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    return {
+      left: Math.min(...xs),
+      top: Math.min(...ys),
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys),
+    };
+  }
+
+  highlightTile(tile) {
+    const ring = this.el.tourRing;
+    if (!tile || !ring) return;
+    const rect = this.tileScreenRect(tile.x, tile.y);
+    if (!rect) return;
+    const pad = 70;
+    if (rect.left < pad || rect.top < 150 || rect.left + rect.width > window.innerWidth - pad || rect.top + rect.height > window.innerHeight - 110) {
+      const cam = this.game.renderer.cam;
+      const p = project(tile.x + 0.5, tile.y + 0.5);
+      cam.x = -p.x * cam.zoom;
+      cam.y = -p.y * cam.zoom;
+    }
+    this.mapHighlight = { x: tile.x, y: tile.y };
+    ring.classList.add('tile');
+    this.positionMapRing();
+    clearTimeout(this.highlightTimer);
+    // Long enough to place the building; the lesson ending clears it sooner.
+    this.highlightTimer = window.setTimeout(() => this.clearHighlight(), 45000);
+  }
+
+  positionMapRing() {
+    const mh = this.mapHighlight;
+    const ring = this.el.tourRing;
+    if (!mh || !ring) return;
+    const r = this.tileScreenRect(mh.x, mh.y);
+    if (!r) return;
+    ring.style.left = `${r.left}px`;
+    ring.style.top = `${r.top}px`;
+    ring.style.width = `${r.width}px`;
+    ring.style.height = `${r.height}px`;
+    ring.hidden = false;
+  }
+
+  syncMapHighlight() {
+    if (!this.mapHighlight) return;
+    if (!this.tourActive()) {
+      this.clearHighlight();
+      return;
+    }
+    this.positionMapRing();
   }
 
   /** A mint ring over a HUD element; it fades on its own. */
@@ -463,7 +586,11 @@ export class UI {
   }
 
   clearHighlight() {
-    if (this.el && this.el.tourRing) this.el.tourRing.hidden = true;
+    this.mapHighlight = null;
+    if (this.el && this.el.tourRing) {
+      this.el.tourRing.hidden = true;
+      this.el.tourRing.classList.remove('tile');
+    }
     document.querySelectorAll('.tour-lit').forEach((n) => n.classList.remove('tour-lit'));
     clearTimeout(this.highlightTimer);
     this.highlightTimer = null;
@@ -700,7 +827,8 @@ export class UI {
       this.game.audio?.chime();
       delete m.era;
       // The start screen owns the first frame; the briefing opens after it.
-      if (this.game.started && !this.game.frontDoor) {
+      // During the tour the briefing waits for the lesson to clear.
+      if (this.game.started && !this.game.frontDoor && !this.tourActive()) {
         this.game.pauseForModal();
         this.openModal('era');
       }

@@ -883,3 +883,23 @@ a:focus-visible, [tabindex]:focus-visible, .build-item:focus-visible, .foot-btn:
   .tour-on .toasts { bottom: 58px; }
   .tour-actions .tour-hint { display: none; }
 }
+
+
+/* A stroked diamond so the cell reads as a cell, not a selection box. */
+.tour-ring.tile {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 50' preserveAspectRatio='none'%3E%3Cpath d='M50 4 L96 25 L50 46 L4 25 Z' fill='rgba(124,242,216,0.30)' stroke='%23eafff9' stroke-width='5'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 3px rgba(6, 26, 24, 0.9)) drop-shadow(0 0 10px rgba(124, 242, 216, 0.95));
+  clip-path: none;
+}
+.tour-ring.tile { animation: tour-tile-pulse 1.6s ease-in-out infinite; }
+@keyframes tour-tile-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.09); }
+}
+.reduce-motion .tour-ring.tile { animation: none; }

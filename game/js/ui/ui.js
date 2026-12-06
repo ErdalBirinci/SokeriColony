@@ -947,10 +947,11 @@ export class UI {
       .filter(([, sec]) => sec > 5)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 2);
+    const duration = (sec) => (sec < 90 ? `${Math.round(sec)} s` : `${Math.round(sec / 60)} min`);
     const causeText = victory
       ? 'The circulation held through every scheduled crisis.'
       : causes.length
-        ? `Main pressure: ${causes.map(([name, sec]) => `${name} (${Math.round(sec / 60)} min)`).join(' and ')}.`
+        ? `Main pressure: ${causes.map(([name, sec]) => `${name} (${duration(sec)})`).join(' and ')}.`
         : 'No single pressure dominated; accumulated crisis damage ended the run.';
     const daily = (state.seedLabel || '').startsWith('daily-');
     const body = `<div class="era-modal end-modal">

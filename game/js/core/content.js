@@ -472,7 +472,7 @@ export const AGES = [
     crises: [
       { kind: 'training_block', at: 0.18, dur: 1.4, severity: 1, name: 'Training Block' },
       { kind: 'heat_stress', at: 0.56, dur: 1.1, severity: 1, name: 'Heat Stress' },
-      { kind: 'training_block', at: 0.86, dur: 0.7, severity: 0.9, name: 'Race Pace' },
+      { kind: 'clot', at: 0.86, dur: 0.7, severity: 0.9, name: 'Vascular Clot' },
     ],
   },
   {
@@ -490,7 +490,8 @@ export const AGES = [
       { id: 'w3', text: 'Finish the age with viability above 70', research: 160, protein: 120, check: (s) => s.day > 26 && s.viability >= 70 },
     ],
     crises: [
-      { kind: 'infection', at: 0.1, dur: 3.0, severity: 1, name: 'Pathogen Bloom' },
+      { kind: 'infection', at: 0.1, dur: 2.4, severity: 1, name: 'Pathogen Bloom' },
+      { kind: 'fibrosis', at: 0.56, dur: 0.15, severity: 1, name: 'Fibrotic Scarring' },
       { kind: 'fever', at: 0.68, dur: 1.1, severity: 1, name: 'Fever' },
       { kind: 'infection', at: 0.93, dur: 0.4, severity: 0.85, name: 'Second Wave' },
     ],
@@ -532,6 +533,18 @@ export const CRISIS_INFO = {
     name: 'Fever',
     blurb: 'Demand up 25%, oxygen intake down 15%.',
     color: '#b5523a',
+  },
+  clot: {
+    name: 'Vascular Clot',
+    blurb: 'A clot seals two pipe segments. Reroute the trunk around it or lose that supply line.',
+    color: '#b83c4a',
+    spatial: 'pipes',
+  },
+  fibrosis: {
+    name: 'Fibrotic Scarring',
+    blurb: 'Scar tissue calcifies a buildable tile for the rest of the run.',
+    color: '#9a8f7a',
+    spatial: 'tiles',
   },
 };
 

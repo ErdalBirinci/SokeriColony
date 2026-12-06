@@ -1,6 +1,12 @@
 import { RESOURCES, PIPE_CAP, CONDUIT_CAP, PIPE_RATE } from './content.js';
 import { portCells, wantedResources } from './io.js';
 
+/** A clot seals a segment until its crisis ends. */
+export function pipeBlocked(state, i) {
+  const b = state.blockedPipes && state.blockedPipes[i];
+  return !!b && state.tick < b.until;
+}
+
 // Multi-source BFS from every structure that wants a resource. Each pipe cell
 // stores the distance to the nearest sink, so flow always runs downhill.
 export function rebuildNetworks(state) {
@@ -111,6 +117,7 @@ export function flowStep(state, dt) {
       const i = cells[k];
       const bag = state.pipes[i];
       if (!bag) continue;
+      if (pipeBlocked(state, i)) continue;
       const x = i % W;
       const y = (i - x) / W;
       const rateHere = base * boost[i];
@@ -123,6 +130,7 @@ export function flowStep(state, dt) {
     const ab = state.pipes[a];
     const bb = state.pipes[b];
     if (!ab || !bb) return;
+    if (pipeBlocked(state, a) || pipeBlocked(state, b)) return;
     const diff = ab[res] - bb[res];
     if (Math.abs(diff) < 1e-9) return;
     if (diff > 0) {
@@ -149,7 +157,7 @@ export function freeSpace(state, b, res) {
   const cap = state.nets ? state.nets.cap : null;
   for (const p of portCells(state, b)) {
     const bag = state.pipes[p.i];
-    if (!bag) continue;
+    if (!bag || pipeBlocked(state, p.i)) continue;
     total += (cap ? cap[p.i] : PIPE_CAP) - bag[res];
   }
   return Math.max(0, total);
@@ -161,7 +169,7 @@ export function pullFromPorts(state, b, res, amount) {
   for (const p of portCells(state, b)) {
     if (need <= 0) break;
     const bag = state.pipes[p.i];
-    if (!bag) continue;
+    if (!bag || pipeBlocked(state, p.i)) continue;
     const take = Math.min(bag[res], need);
     bag[res] -= take;
     need -= take;
@@ -176,7 +184,7 @@ export function pushToPorts(state, b, res, amount) {
   for (const p of portCells(state, b)) {
     if (left <= 0) break;
     const bag = state.pipes[p.i];
-    if (!bag) continue;
+    if (!bag || pipeBlocked(state, p.i)) continue;
     const limit = cap ? cap[p.i] : PIPE_CAP;
     const free = limit - bag[res];
     if (free <= 0) continue;
@@ -201,11 +209,34 @@ export function injectGlobal(state, res, amount) {
   while (left > 1e-6 && guard < keys.length * 2) {
     for (const i of keys) {
       if (left <= 1e-6) break;
+      if (pipeBlocked(state, i)) continue;
       const bag = state.pipes[i];
       const limit = cap ? cap[i] : PIPE_CAP;
       const free = limit - bag[res];
       if (free <= 0) continue;
       const give = Math.min(free, left);
+      bag[res] += give;
+      left -= give;
+    }
+    guard++;
+  }
+  return amount - left;
+}
+
+/** Fill a specific cluster of segments, used by local pathogen blooms. */
+export function injectLocal(state, cells, res, amount) {
+  if (!cells || !cells.length || amount <= 0) return 0;
+  const cap = state.nets ? state.nets.cap : null;
+  let left = amount;
+  let guard = 0;
+  while (left > 1e-6 && guard < 4) {
+    for (const i of cells) {
+      if (left <= 1e-6) break;
+      const bag = state.pipes[i];
+      if (!bag || pipeBlocked(state, i)) continue;
+      const free = (cap ? cap[i] : PIPE_CAP) - bag[res];
+      if (free <= 0) continue;
+      const give = Math.min(free, left, Math.max(0.4, amount / cells.length));
       bag[res] += give;
       left -= give;
     }

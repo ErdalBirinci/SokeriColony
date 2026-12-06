@@ -1,25 +1,25 @@
 id,name,category,footprint,kit,source,licence,status,notes
-pipe,Vessel Pipe,logistics,1x1,pad+cylinder,procedural,project,shipped,accent casing with emissive core
-conduit,Myelin Conduit,logistics,1x1,pad+cylinder,procedural,project,shipped,brain accent sleeve
-glucose_pump,Glucose Pump,intake,1x1,pad+pump head,procedural,project,shipped,coolant collar
-alveolar_vent,Alveolar Vent,intake,1x1,pad+vent drum,procedural,project,shipped,louver fins
-adipose_tap,Adipose Tap,intake,1x1,dome+neck,procedural,project,shipped,mushroom silhouette
-mitochondrion,Mitochondrion,power,1x1,fins+core,procedural,project,shipped,three ribs
-muscle_plant,Muscle Power Plant,power,2x2,offset fins+heat block,procedural,project,shipped,lean wedge
-ketone_generator,Ketone Generator,power,2x2,tank+stack,procedural,project,shipped,asymmetric stack
-lactate_fermenter,Fermentation Chamber,power,2x2,tank+stack,procedural,project,shipped,bubble collar
-glycogen_depot,Glycogen Depot,storage,2x2,tank+secondary silo,procedural,project,shipped,unbalanced pair
-vesicle_silo,Vesicle Silo,storage,2x2,tank+secondary silo,procedural,project,shipped,wide base
-enzyme_refinery,Enzyme Refinery,storage,2x2,block+three flues,procedural,project,shipped,comb silhouette
-insulin_gate,Insulin Receptor Gate,logistics,1x1,gate tower,procedural,project,shipped,keyhole notch
-signal_array,Signal Array,support,2x2,mast+ring,procedural,project,shipped,thin spike
-waste_vent,Lactate Sluice,support,1x1,pad+vent drum,procedural,project,shipped,hostile tint
-habitat,Cell Habitat,support,2x2,rounded block+window band,procedural,project,shipped,domestic read
-stem_vat,Stem Cell Vat,support,2x2,glass cylinder+cradle,procedural,project,shipped,bright vertical bar
-sensor_tower,Sensor Tower,support,2x2,mast+ring,procedural,project,shipped,double ring
-repair_nexus,Tissue Repair Nexus,support,2x2,hex platform+orbit plate,procedural,project,shipped,wide and low
-immune_barracks,Immune Barracks,defense,2x2,turret+bunker,procedural,project,shipped,single barrel
-brain_citadel,Brain Citadel,command,3x3,three tiers+spire,procedural,project,shipped,only pyramid
+pipe,Vessel Pipe,logistics,1x1,pad+capsule+node collar,procedural,project,shipped,accent casing with emissive core
+conduit,Myelin Conduit,logistics,1x1,pad+capsule+node collar,procedural,project,shipped,brain accent sleeve
+glucose_pump,Glucose Pump,intake,1x1,pump head+intake hood,procedural,project,shipped,side suction hood and gauge
+alveolar_vent,Alveolar Vent,intake,1x1,louver stack+fan ring,procedural,project,shipped,five louver slats
+adipose_tap,Adipose Tap,intake,1x1,dome+neck+tap body,procedural,project,shipped,mushroom silhouette with brass spout
+mitochondrion,Mitochondrion,power,1x1,cristae+glowing core,procedural,project,shipped,six radial fins
+muscle_plant,Muscle Power Plant,power,2x2,twin bundles+heat block,procedural,project,shipped,two unequal contractile tanks with piston rods
+ketone_generator,Ketone Generator,power,2x2,drums+flare+manifold,procedural,project,shipped,two fuel drums and a tall flare stack
+lactate_fermenter,Fermentation Chamber,power,2x2,round tank+agitator,procedural,project,shipped,banded tank with motor and vent
+glycogen_depot,Glycogen Depot,storage,2x2,twin ribbed silos+ladder,procedural,project,shipped,connecting trunk and gauge strip
+vesicle_silo,Vesicle Silo,storage,2x2,three pressure vessels+header,procedural,project,shipped,unequal vessels with relief manifold
+enzyme_refinery,Enzyme Refinery,storage,2x2,block+three flues+coil,procedural,project,shipped,comb silhouette with condenser rings
+insulin_gate,Insulin Receptor Gate,logistics,1x1,posts+glass gate leaf,procedural,project,shipped,keyhole frame and valve wheel
+signal_array,Signal Array,support,2x2,three dishes+equipment cabinet,procedural,project,shipped,dish cluster on yokes
+waste_vent,Lactate Sluice,support,1x1,valve body+outflow stack,procedural,project,shipped,five-slat outflow and warning stripe
+habitat,Cell Habitat,support,2x2,two-tier block+stair core,procedural,project,shipped,window rows and balcony slabs
+stem_vat,Stem Cell Vat,support,2x2,glass bioreactor+cradle,procedural,project,shipped,bright vertical bar with stirrer
+sensor_tower,Sensor Tower,support,2x2,lattice mast+radar dish,procedural,project,shipped,four legs with cross braces
+repair_nexus,Tissue Repair Nexus,support,2x2,platform+surgical hub+arms,procedural,project,shipped,two articulated lamps
+immune_barracks,Immune Barracks,defense,2x2,bunker+turret,procedural,project,shipped,stepped roof and single barrel
+brain_citadel,Brain Citadel,command,3x3,three tiers+colonnade+spire,procedural,project,shipped,only pyramid in the game
 ground_tissue,Ground — Tissue,environment,tile,faceted plane,procedural,project,shipped,region tinted
 ground_vessel,Ground — Vessel,environment,tile,faceted channel,procedural,project,shipped,flow seam
 ground_capillary,Ground — Capillary,environment,tile,faceted channel,procedural,project,shipped,accent seams

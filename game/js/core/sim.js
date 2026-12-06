@@ -1,7 +1,7 @@
-import { TICK, TICKS_PER_DAY, AGES, CRISIS_INFO, STRUCTURE, RESOURCES, DAY_SECONDS, goalDef } from './content.js';
+import { TICK, TICKS_PER_DAY, AGES, CRISIS_INFO, STRUCTURE, RESOURCES, DAY_SECONDS, goalDef, TILE } from './content.js';
 import { IO } from './io.js';
 import { emptyBag, computeStock, pushLog, dayOf, hostOf } from './state.js';
-import { flowStep, pullFromPorts, pushToPorts, rebuildNetworks, injectGlobal, freeSpace } from './logistics.js';
+import { flowStep, pullFromPorts, pushToPorts, rebuildNetworks, injectGlobal, injectLocal, freeSpace } from './logistics.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -143,6 +143,7 @@ export function step(state) {
   updateViability(state, cm, dt, lactatePressure);
   updatePopulation(state, cm, dt);
   updateStats(state, cm, dt);
+  sampleHistory(state);
 
   state.colony.research = Math.min(9999, state.colony.research + state.colony.pop * 0.01 * dt);
   state.colony.immunity = clamp(state.colony.immunity - 0.03 * dt, 0, 100);
@@ -160,6 +161,18 @@ export function step(state) {
   checkObjectives(state);
   checkHostGoals(state);
   if (state.tick % 600 === 0) state.autosaveRequest = true;
+
+  // Spatial crises expire on their own tick, even if a save was loaded late.
+  if (state.blockedPipes) {
+    for (const key of Object.keys(state.blockedPipes)) {
+      if (state.blockedPipes[key].until <= state.tick) delete state.blockedPipes[key];
+    }
+  }
+  if (state.floodCells) {
+    for (const key of Object.keys(state.floodCells)) {
+      if (state.floodCells[key].until <= state.tick) delete state.floodCells[key];
+    }
+  }
 
   if (dayOf(state) > 27 && !state.victory) {
     state.victory = true;
@@ -487,6 +500,12 @@ function applyGrowth(state) {
 }
 
 function updateStats(state, cm, dt) {
+  const s = state.stats;
+  s.minViability = Math.min(s.minViability ?? 100, state.colony.viability);
+  s.peakViability = Math.max(s.peakViability ?? 100, state.colony.viability);
+  if (state.atpRatio < 0.9) s.lowAtpSeconds = (s.lowAtpSeconds || 0) + dt;
+  if (state.o2Ratio < 0.6) s.lowO2Seconds = (s.lowO2Seconds || 0) + dt;
+  if ((state.stock.lactate || 0) > 90) s.highLactateSeconds = (s.highLactateSeconds || 0) + dt;
   if (state.colony.viability >= 75 && state.atpRatio > 0.95) {
     state.stats.stableSeconds += dt;
     if (state.stats.stableSeconds >= DAY_SECONDS) {
@@ -545,13 +564,147 @@ function updateCrises(state) {
       state.stats.crisesSeen += 1;
       state.messages.crisis = { kind: c.kind, name: CRISIS_INFO[c.kind]?.name || c.name };
       pushLog(state, `${CRISIS_INFO[c.kind]?.name || c.name} has begun. ${CRISIS_INFO[c.kind]?.blurb || ''}`, 'bad');
+      beginSpatial(state, c);
     }
     if (!c.ended && state.tick >= c.endTick) {
       c.ended = true;
       if (c.kind === 'hormone_storm' && state.colony.viability > 0) state.stats.stormsSurvived += 1;
+      endSpatial(state, c);
       pushLog(state, `${CRISIS_INFO[c.kind]?.name || c.name} has passed.`, 'good');
     }
   }
+}
+
+/* ------------------------------------------------------- spatial crises */
+
+function crisisRandom(seed, tick) {
+  let s = (seed ^ tick ^ 0x85ebca6b) >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function beginSpatial(state, c) {
+  if (c.kind === 'clot') beginClot(state, c);
+  else if (c.kind === 'fibrosis') beginFibrosis(state, c);
+  else if (c.kind === 'infection') beginBloom(state, c);
+}
+
+function beginClot(state, c) {
+  if (!state.blockedPipes) state.blockedPipes = {};
+  const W = state.map.w;
+  const cells = Object.keys(state.pipes).map(Number).sort((a, b) => a - b);
+  if (!cells.length) return;
+  const junctions = cells.filter((i) => {
+    const x = i % W;
+    let n = 0;
+    if (x > 0 && state.pipes[i - 1]) n++;
+    if (x < W - 1 && state.pipes[i + 1]) n++;
+    if (state.pipes[i - W]) n++;
+    if (state.pipes[i + W]) n++;
+    return n >= 2;
+  });
+  const pool = junctions.length >= 4 ? junctions : cells;
+  const rnd = crisisRandom(state.seed, c.startTick);
+  const picks = [];
+  for (let tries = 0; tries < 40 && picks.length < 2; tries++) {
+    const i = pool[Math.floor(rnd() * pool.length)];
+    const ix = i % W;
+    const iy = (i - ix) / W;
+    if (picks.some((p) => Math.abs((p % W) - ix) + Math.abs(Math.floor(p / W) - iy) < 2)) continue;
+    picks.push(i);
+  }
+  for (const i of picks) state.blockedPipes[i] = { until: c.endTick, kind: 'clot' };
+  c.cells = picks;
+  if (picks.length) {
+    state.netDirty = true;
+    pushLog(state, `A vascular clot sealed ${picks.length} pipe segments. Reroute around it.`, 'bad');
+  }
+}
+
+function beginFibrosis(state, c) {
+  const W = state.map.w;
+  const tiles = state.map.tiles;
+  const nearBuilding = (x, y) => state.buildings.some((b) => {
+    const d = STRUCTURE[b.id];
+    return x >= b.x - 3 && x < b.x + d.w + 3 && y >= b.y - 3 && y < b.y + d.h + 3;
+  });
+  const underBuilding = (x, y) => state.buildings.some((b) => {
+    const d = STRUCTURE[b.id];
+    return x >= b.x && x < b.x + d.w && y >= b.y && y < b.y + d.h;
+  });
+  const candidates = [];
+  for (let i = 0; i < tiles.length; i++) {
+    if (tiles[i] !== TILE.TISSUE || state.pipes[i]) continue;
+    const x = i % W;
+    const y = (i - x) / W;
+    if (!nearBuilding(x, y) || underBuilding(x, y)) continue;
+    // Keep the hand-authored opening district intact.
+    if (Math.abs(x - 25) + Math.abs(y - 21) < 5) continue;
+    candidates.push(i);
+  }
+  if (!candidates.length) return;
+  const rnd = crisisRandom(state.seed, c.startTick);
+  const i = candidates[Math.floor(rnd() * candidates.length)];
+  tiles[i] = TILE.CALCIFIED;
+  c.tiles = [i];
+  pushLog(state, 'Fibrotic scarring calcified a buildable tile near the colony.', 'bad');
+}
+
+function beginBloom(state, c) {
+  const W = state.map.w;
+  const cells = Object.keys(state.pipes).map(Number).sort((a, b) => a - b);
+  if (!cells.length) return;
+  const rnd = crisisRandom(state.seed, c.startTick);
+  const vessel = cells.filter((i) => state.map.tiles[i] === TILE.VESSEL);
+  const pool = vessel.length ? vessel : cells;
+  const seedCell = pool[Math.floor(rnd() * pool.length)];
+  const picks = [seedCell];
+  const sx = seedCell % W;
+  const sy = (seedCell - sx) / W;
+  for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    if (picks.length >= 3) break;
+    const x = sx + dx;
+    const y = sy + dy;
+    if (x < 0 || y < 0 || x >= W || y >= state.map.h) continue;
+    const i = y * W + x;
+    if (state.pipes[i]) picks.push(i);
+  }
+  const put = injectLocal(state, picks, 'lactate', 18 * c.severity);
+  const until = Math.min(c.endTick, c.startTick + Math.round(0.5 * TICKS_PER_DAY));
+  if (!state.floodCells) state.floodCells = {};
+  for (const i of picks) state.floodCells[i] = { until, kind: 'bloom' };
+  if (put > 0) pushLog(state, `Pathogen bloom: ${Math.round(put)} lactate dumped into a vessel cluster.`, 'bad');
+}
+
+function endSpatial(state, c) {
+  if (c.kind !== 'clot' || !c.cells) return;
+  let cleared = 0;
+  for (const i of c.cells) {
+    if (state.blockedPipes && state.blockedPipes[i]) {
+      delete state.blockedPipes[i];
+      cleared++;
+    }
+  }
+  if (cleared) {
+    state.netDirty = true;
+    pushLog(state, 'The clot has cleared; the sealed trunk flows again.', 'good');
+  }
+}
+
+function sampleHistory(state) {
+  if (state.tick % 100 !== 0) return;
+  if (!Array.isArray(state.history)) state.history = [];
+  state.history.push([
+    dayOf(state),
+    Math.round(state.colony.viability),
+    Math.round((state.atpRatio ?? 1) * 100),
+    Math.round((state.o2Ratio ?? 1) * 100),
+    Math.round(state.stock.lactate || 0),
+    Math.round(state.colony.pop),
+  ]);
+  if (state.history.length > 240) state.history.splice(0, state.history.length - 240);
 }
 
 function checkObjectives(state) {

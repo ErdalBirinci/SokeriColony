@@ -12,7 +12,8 @@ import { saveSlot, loadSlot, deleteSlot } from './core/save.js';
 import { rebuildReplay, makeReplay, makeSaveFile } from './core/replay.js';
 import { loadSettings, saveSettings, applySettings } from './settings.js';
 import { AudioEngine } from './audio.js';
-import { centerCamera, project } from './render/iso.js';
+import { centerCamera, project, zoomAt } from './render/iso.js';
+import { rotateBlueprint, mirrorBlueprint, encodeBlueprint, decodeBlueprint, describeBlueprint } from './core/blueprint.js';
 import { drawMinimap } from './render/minimap.js';
 import { buildDemo } from './demo.js';
 
@@ -34,6 +35,7 @@ const game = {
   paused: true,
   started: false,
   selectedUid: null,
+  lens: false,
   buildId: null,
   demolishMode: false,
   hover: null,
@@ -117,6 +119,85 @@ const game = {
   selectBuilding(uid) {
     this.selectedUid = uid;
     this.ui.sync();
+  },
+
+  zoomBy(factor) {
+    if (!this.state) return;
+    const rect = canvas.getBoundingClientRect();
+    zoomAt(renderer.cam, canvas, rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
+  },
+
+  toggleLens() {
+    this.lens = !this.lens;
+    if (this.ui) {
+      this.ui.syncLens();
+      this.ui.toast(this.lens ? 'Flow lens on: pipe load, direction and clot points.' : 'Flow lens off.', 'info');
+    }
+  },
+
+  rotateLayout(dir = 1) {
+    if (!this.blueprint) {
+      if (this.ui) this.ui.toast('Copy an area first (C), then rotate it.', 'warn');
+      return;
+    }
+    this.blueprint = rotateBlueprint(this.blueprint, dir);
+    if (this.ui) {
+      this.ui.sync();
+      this.ui.toast(`Layout rotated to ${this.blueprint.w}×${this.blueprint.h}.`, 'info');
+    }
+  },
+
+  mirrorLayout() {
+    if (!this.blueprint) {
+      if (this.ui) this.ui.toast('Copy an area first (C), then mirror it.', 'warn');
+      return;
+    }
+    this.blueprint = mirrorBlueprint(this.blueprint);
+    if (this.ui) {
+      this.ui.sync();
+      this.ui.toast('Layout mirrored.', 'info');
+    }
+  },
+
+  blueprintCode() {
+    if (!this.blueprint) return '';
+    try {
+      return encodeBlueprint(this.blueprint);
+    } catch {
+      return '';
+    }
+  },
+
+  applyBlueprintCode(code) {
+    try {
+      const bp = decodeBlueprint(code);
+      this.blueprint = bp;
+      this.startBlueprintPaste();
+      if (this.ui) this.ui.toast(`Layout imported: ${describeBlueprint(bp)}.`, 'good');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: err.message || String(err) };
+    }
+  },
+
+  runSummary() {
+    const state = this.state;
+    if (!state) return '';
+    const day = Math.floor(state.tick / TICKS_PER_DAY) + 1;
+    const label = state.seedLabel || String(state.seed);
+    const daily = label.startsWith('daily-') ? ` daily ${label.slice(6)}` : '';
+    const outcome = state.victory ? 'survived 27 days' : `held out to day ${day}`;
+    return `SokeriColony${daily} — ${outcome}, ${Math.round(state.colony.viability)} viability, ${Math.round(state.stats.peakPop)} peak cells, ${state.stats.built} structures. Seed ${label}.`;
+  },
+
+  retrySeed() {
+    this.newGame(this.state.seedLabel || String(this.state.seed), this.state.host?.id || 'balanced');
+  },
+
+  startDaily() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    this.newGame(`daily-${stamp}`, this.state?.host?.id || 'balanced');
+    if (this.ui) this.ui.toast(`Daily host ${stamp}. Same seed for everyone today.`, 'good');
   },
   toggleSelectedPower() {
     if (!this.selectedUid) return;
@@ -502,10 +583,33 @@ renderer.centerOnStarter = (state) => {
   centerCamera(renderer.cam, canvas, 26, 21.5, 1.22);
 };
 
+/** Pick the nearest structure to a touch point, using screen distance. */
+function buildingNearScreen(px, py) {
+  if (!game.state) return null;
+  const rect = canvas.getBoundingClientRect();
+  const cam = renderer.cam;
+  const limit = Math.max(18, 22 * cam.zoom);
+  let best = null;
+  let bestDist = Infinity;
+  for (const bd of game.state.buildings) {
+    const def = STRUCTURE[bd.id];
+    const p = project(bd.x + def.w / 2, bd.y + def.h / 2);
+    const sx = rect.left + rect.width / 2 + cam.x + p.x * cam.zoom;
+    const sy = rect.top + rect.height / 2 + cam.y + p.y * cam.zoom;
+    const d = Math.hypot(sx - px, sy - py);
+    if (d < limit && d < bestDist) {
+      best = bd;
+      bestDist = d;
+    }
+  }
+  return best;
+}
+
 /* ---------- boot ---------- */
 async function boot() {
   const seedParam = params.get('seed');
   const demo = params.get('demo') === '1';
+  const daily = params.get('daily') === '1';
   const traitParam = params.get('trait');
 
   if (demo) {
@@ -516,6 +620,8 @@ async function boot() {
     game.suppressEra = true;
     game.paused = true;
     game.speed = 1;
+  } else if (daily) {
+    game.newGame(`daily-${new Date().toISOString().slice(0, 10)}`, traitParam || 'balanced');
   } else if (params.get('new') === '1' || seedParam) {
     game.newGame(seedParam || '', traitParam || 'balanced');
   } else {
@@ -568,6 +674,12 @@ let miniDrag = false;
 function frame(now) {
   const dt = Math.min(0.2, (now - last) / 1000);
   last = now;
+  // Browsers throttle background tabs unevenly; skip the whole frame so the
+  // simulation does not fast-forward and the GPU stays idle.
+  if (document.hidden) {
+    requestAnimationFrame(frame);
+    return;
+  }
 
   if (game.state && !game.paused) {
     acc += dt * game.speed;
@@ -587,8 +699,10 @@ function frame(now) {
   }
 
   if (game.state) {
+    renderer.adapt?.(dt * 1000);
     renderer.render(game.state, now, {
       hover: game.hover,
+      lens: game.lens,
       selected: game.selectedUid,
       buildId: game.buildId,
       ghost: game.ghost,
@@ -617,6 +731,8 @@ function frame(now) {
 let pointer = { down: false, moved: false, consumed: false, lastX: 0, lastY: 0, startX: 0, startY: 0, panning: false };
 let shiftHeld = false;
 const keys = new Set();
+const touchPoints = new Map();
+let pinch = null;
 
 window.addEventListener('keydown', (e) => {
   shiftHeld = e.shiftKey;
@@ -639,6 +755,18 @@ window.addEventListener('keydown', (e) => {
     else game.demolishAt(game.keyCursor.x, game.keyCursor.y);
     return;
   }
+  if (k === 'l') {
+    game.toggleLens();
+    return;
+  }
+  if (k === 'r') {
+    game.rotateLayout(1);
+    return;
+  }
+  if (k === 'm') {
+    game.mirrorLayout();
+    return;
+  }
   if (k === 'c') {
     e.preventDefault();
     game.startBlueprintCopy();
@@ -657,12 +785,32 @@ window.addEventListener('blur', () => keys.clear());
 
 window.addEventListener('pointerdown', () => game.audio?.ensure(), { once: true });
 
+document.addEventListener('visibilitychange', () => {
+  const ctx = game.audio?.ctx;
+  if (!ctx) return;
+  if (document.hidden) ctx.suspend?.().catch(() => {});
+  else if (game.settings.sound) ctx.resume?.().catch(() => {});
+});
+
 canvas.addEventListener('pointerdown', (e) => {
   game.audio?.ensure();
   try {
     canvas.setPointerCapture?.(e.pointerId);
   } catch {
     /* Synthetic or already-released pointers cannot be captured. */
+  }
+  if (e.pointerType === 'touch') {
+    touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchPoints.size === 2 && !game.buildId && !game.demolishMode && !game.blueprintMode) {
+      const [a, b] = [...touchPoints.values()];
+      pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+      pointer.panning = true;
+      pointer.moved = true;
+      pointer.consumed = true;
+      canvas.classList.remove('dragging');
+      return;
+    }
+    if (pinch) return;
   }
   pointer.down = true;
   pointer.moved = false;
@@ -701,6 +849,21 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' && touchPoints.has(e.pointerId)) {
+    touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touchPoints.size >= 2) {
+      const [a, b] = [...touchPoints.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const cx = (a.x + b.x) / 2;
+      const cy = (a.y + b.y) / 2;
+      const factor = Math.max(0.75, Math.min(1.35, dist / pinch.dist));
+      zoomAt(renderer.cam, canvas, cx, cy, factor);
+      renderer.cam.x += cx - pinch.cx;
+      renderer.cam.y += cy - pinch.cy;
+      pinch = { dist, cx, cy };
+      return;
+    }
+  }
   const dx = e.clientX - pointer.lastX;
   const dy = e.clientY - pointer.lastY;
   const tile = renderer.pick(e.clientX, e.clientY);
@@ -713,7 +876,8 @@ canvas.addEventListener('pointermove', (e) => {
       else game.layPipeTo(tile.x, tile.y);
     } else {
       const travel = Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY);
-      if (pointer.panning || travel > 4) {
+      const slop = e.pointerType === 'touch' ? 10 : 4;
+      if (pointer.panning || travel > slop) {
         pointer.panning = true;
         pointer.moved = true;
         renderer.cam.x += dx;
@@ -731,6 +895,13 @@ canvas.addEventListener('pointermove', (e) => {
 });
 
 canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') {
+    touchPoints.delete(e.pointerId);
+    if (touchPoints.size < 2 && pinch) {
+      pointer.moved = true;
+      pinch = null;
+    }
+  }
   const wasDrag = pointer.moved || !!game.pipeDrag;
   pointer.down = false;
   pointer.panning = false;
@@ -751,10 +922,17 @@ canvas.addEventListener('pointerup', (e) => {
     if (game.buildId) game.placeAt(tile.x, tile.y);
     else if (game.demolishMode) game.demolishAt(tile.x, tile.y);
     else {
-      const b = buildingAt(game.state, tile.x, tile.y);
+      let b = buildingAt(game.state, tile.x, tile.y);
+      // A phone tap on a small roof rarely lands on the ground-tile centre.
+      if (!b && e.pointerType === 'touch') b = buildingNearScreen(e.clientX, e.clientY);
       game.selectBuilding(b ? b.uid : null);
     }
   }
+});
+
+canvas.addEventListener('pointercancel', (e) => {
+  touchPoints.delete(e.pointerId);
+  if (touchPoints.size < 2) pinch = null;
 });
 
 canvas.addEventListener('pointerleave', () => {

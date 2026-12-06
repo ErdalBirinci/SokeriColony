@@ -18,3 +18,5 @@ jobs:
         run: node tools/smoke.mjs
       - name: Check map, gating and crisis pacing
         run: node tools/level-check.mjs
+      - name: Sweep the balance of a full run
+        run: node tools/balance.mjs --seeds 4 --days 27

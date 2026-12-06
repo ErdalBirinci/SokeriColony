@@ -2,7 +2,24 @@ import { MAP_W, MAP_H, generateMap, START } from './mapgen.js';
 import { STRUCTURE, TILE, TICKS_PER_DAY, RESOURCES, HOST_TRAITS, goalsForSeed } from './content.js';
 import { portCells, IO } from './io.js';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
+
+export function defaultStats() {
+  return {
+    peakPop: 6,
+    stormsSurvived: 0,
+    stableSeconds: 0,
+    stableDays: 0,
+    built: 0,
+    crisesSeen: 0,
+    minViability: 100,
+    peakViability: 100,
+    lowAtpSeconds: 0,
+    lowO2Seconds: 0,
+    highLactateSeconds: 0,
+    crisisSeconds: 0,
+  };
+}
 
 export function emptyBag() {
   const b = {};
@@ -44,14 +61,10 @@ export function createState(seed, opts = {}) {
     scheduledEra: -1,
     objectives: {},
     log: [],
-    stats: {
-      peakPop: 6,
-      stormsSurvived: 0,
-      stableSeconds: 0,
-      stableDays: 0,
-      built: 0,
-      crisesSeen: 0,
-    },
+    stats: defaultStats(),
+    history: [],
+    blockedPipes: {},
+    floodCells: {},
     stock: emptyBag(),
     atpRatio: 1,
     o2Ratio: 1,
@@ -413,6 +426,9 @@ export function serialize(state) {
     objectives: state.objectives,
     log: state.log.slice(-40),
     stats: state.stats,
+    history: (state.history || []).slice(-240),
+    blockedPipes: state.blockedPipes || {},
+    floodCells: state.floodCells || {},
     stock: state.stock,
     gameOver: state.gameOver,
     victory: state.victory,
@@ -446,6 +462,10 @@ export function deserialize(data) {
     glucoseRatio: 1,
     efficiency: 1,
     rates: null,
+    stats: { ...defaultStats(), ...(data.stats || {}) },
+    history: Array.isArray(data.history) ? data.history.slice(-240) : [],
+    blockedPipes: data.blockedPipes && typeof data.blockedPipes === 'object' ? data.blockedPipes : {},
+    floodCells: data.floodCells && typeof data.floodCells === 'object' ? data.floodCells : {},
   };
   recomputeDerived(state);
   computeStock(state);

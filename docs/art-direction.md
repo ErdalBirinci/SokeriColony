@@ -1,9 +1,10 @@
 # Art direction — SokeriColony
 
 The colony is drawn entirely at runtime: there are no texture files, no atlases and
-no imported models. Every kit is procedural geometry generated from
-`game/js/render/gl.js`, which makes this document the single source of truth for
-how the world should look. Change a kit by changing this file first.
+no imported models. The shared plinth, materials and draw loop live in
+`game/js/render/gl.js`; each structure's detail kit lives in
+`game/js/render/structures.js`. This document is the single source of truth for how
+the world should look. Change a kit by changing this file first.
 
 ## Style formula
 
@@ -48,11 +49,11 @@ a building belongs to one district accent plus neutral graphite.
 
 ## Shape language
 
-- **1×1 kits** are a single readable object on a plinth; height 0.8–1.6.
-- **2×2 kits** are a plinth plus a secondary mass set off-axis, so the silhouette
-  never becomes a cube. Height 1.2–2.6.
+- **1×1 kits** are a single readable object on a plinth; height 0.9–1.4 tiles.
+- **2×2 kits** are a plinth plus a primary mass and one asymmetric attachment, so
+  the silhouette never becomes a cube. Height 1.7–3.3 tiles.
 - **3×3 kits** (Brain Citadel) are the only pyramidal, three-tier forms; nothing
-  else may out-rank them vertically.
+  else may out-rank them vertically (4.1 tiles including the spire).
 - Pipes are always horizontal, always thinner than a facade module, and always
   paired with a dark casing so they do not read as timber planks.
 - No kit uses a pure sphere or a pure cone; every primitive is at least bevelled
@@ -62,19 +63,25 @@ a building belongs to one district accent plus neutral graphite.
 
 | Structure | Kit | Silhouette test |
 | --- | --- | --- |
-| Vessel Pipe, Myelin Conduit, Glucose Pump, Alveolar Vent, Insulin Gate, Lactate Sluice | Pad + short cylinder | Reads as a rounded node, not a box |
-| Mitochondrion | Stacked fins around a glowing core | Three vertical ribs visible at 32 px |
-| Muscle Power Plant | Two offset fins + heat block | Lean-forward wedge |
-| Ketone Generator, Fermentation Chamber | Tank + vent stack | Asymmetric, one tall pipe |
-| Glycogen Depot, Vesicle Silo | Primary tank + secondary silo, 70 % scale | Two cylinders of unequal height |
-| Enzyme Refinery | Refinery block + three flues | Comb silhouette |
-| Adipose Tap | Dome over a narrow neck | Mushroom |
-| Signal Array, Sensor Tower | Mast + ring antenna | Thin spike against the sky |
-| Stem Cell Vat | Glass cylinder in a cradle | Bright vertical bar |
-| Repair Nexus | Hex platform + orbiting plate | Wide, low, calm |
-| Immune Barracks | Turret on a bunker | One clear gun barrel |
-| Brain Citadel | Three stacked tiers + spire | Only pyramid in the game |
-| Cell Habitat | Rounded block + window band | Domestic, smallest 2×2 |
+| Vessel Pipe, Myelin Conduit | Pad + capsule + node collar | Rounded node, not a box; casing reads at 32 px |
+| Glucose Pump | Pump head + intake hood + discharge elbow | Vertical pump with a side hood |
+| Alveolar Vent | Louvered exchange stack + fan ring | Stack with a bright fan cap |
+| Adipose Tap | Three shrinking drums over a tap body | Mushroom with a gauge |
+| Mitochondrion | Glowing core inside radial cristae | Three ribs visible at 32 px |
+| Insulin Receptor Gate | Two posts + glass gate leaf + valve wheel | Keyhole frame |
+| Muscle Power Plant | Twin contractile bundles + finned heat block | Two unequal tanks with piston rods |
+| Ketone Generator | Fuel drums + flare stack + manifold | Drum cluster beside one tall flare |
+| Fermentation Chamber | Round tank + banding + agitator + vent | Round tank with a motor on top |
+| Glycogen Depot | Two ribbed silos + connecting trunk + ladder | Unequal cylinders, one clearly taller |
+| Enzyme Refinery | Refinery block + three flues + condenser coil | Comb silhouette |
+| Vesicle Silo | Three pressure vessels + relief header | Three unequal cylinders |
+| Signal Array | Three dishes on yokes + equipment cabinet | Dish cluster on a low body |
+| Cell Habitat | Two-tier domestic block + stair core + window bands | Domestic, smallest 2×2 |
+| Stem Cell Vat | Glass bioreactor in a cradle + stirrer | Bright vertical bar |
+| Sensor Tower | Lattice mast + radar dish + equipment hut | Thin spike with a dish |
+| Tissue Repair Nexus | Wide platform + surgical hub + articulated lamps | Low, wide, calm |
+| Immune Barracks | Bunker + turret ring + barrel | One clear gun barrel |
+| Brain Citadel | Three setback tiers + colonnade + antenna spire | Only pyramid in the game |
 
 ## Production gates
 
@@ -84,8 +91,9 @@ A kit ships only when all four hold:
 2. Its accent covers under 20 % of its pixels; the housing still dominates.
 3. At 1.0 zoom no face is brighter than `#7c8894` and none darker than `#0d1218`
    apart from emissive cores and glazing.
-4. It renders inside the budget in `tools/render-bench.mjs` (≤ 2.5 ms per frame at
-   dpr 1.8 with 600 structures).
+4. It passes the demo scene (`?demo=1`, 30 structures) at 2× DPR without dropping
+   the renderer below its minimum scale, and its kit stays within the per-structure
+   part budget the draw loop was sized for.
 
 ## Source and licensing
 

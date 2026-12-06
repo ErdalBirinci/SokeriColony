@@ -75,12 +75,16 @@
     <div class="panel-head">
       <span>Administration</span>
       <button type="button" id="btn-cancel" class="mini-btn" hidden>Cancel</button>
+      <button type="button" id="btn-sheet" class="mini-btn sheet-toggle" aria-expanded="true" aria-controls="buildbar">Minimize</button>
     </div>
     <div id="tutorial" class="tutorial" hidden></div>
     <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="Structure categories"></div>
     <div class="bp-bar">
       <button type="button" id="btn-bp-copy" class="bp-btn" title="Copy an area of the colony (C)"><span>Copy area</span><kbd>C</kbd></button>
       <button type="button" id="btn-bp-paste" class="bp-btn" title="Paste the copied area (V)" disabled><span>Paste</span><kbd>V</kbd></button>
+      <button type="button" id="btn-bp-rotate" class="bp-btn" title="Rotate the copied layout (R)"><span>Rotate</span><kbd>R</kbd></button>
+      <button type="button" id="btn-bp-mirror" class="bp-btn" title="Mirror the copied layout (M)"><span>Mirror</span><kbd>M</kbd></button>
+      <button type="button" id="btn-bp-code" class="bp-btn" title="Share or import a layout code"><span>Code</span></button>
       <span class="bp-info" id="bp-info"></span>
     </div>
     <div class="build-list" id="build-list"></div>
@@ -90,6 +94,7 @@
       <button type="button" id="btn-tech" class="foot-btn"><span>Technology</span><kbd>T</kbd></button>
       <button type="button" id="btn-objectives" class="foot-btn"><span>Objectives</span><kbd>O</kbd></button>
       <button type="button" id="btn-help" class="foot-btn"><span>Field manual</span><kbd>?</kbd></button>
+      <button type="button" id="btn-lens" class="foot-btn" aria-pressed="false"><span>Flow lens</span><kbd>L</kbd></button>
     </div>
   </aside>
 
@@ -105,6 +110,22 @@
     <canvas id="minimap-canvas" width="176" height="144" aria-label="Overview of the host map; click to move the camera"></canvas>
   </div>
 
+  <div id="zoom-controls" role="group" aria-label="Map zoom">
+    <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+    <button type="button" id="zoom-reset" aria-label="Recentre the colony">⌂</button>
+    <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+  </div>
+
+  <div id="lens-legend" class="lens-legend" hidden>
+    <b>Flow lens</b>
+    <span><i class="load-low"></i>idle</span>
+    <span><i class="load-mid"></i>moving</span>
+    <span><i class="load-high"></i>saturated</span>
+    <span><i class="load-clot"></i>clot</span>
+  </div>
+
+  <div id="coach" class="coach" role="status" aria-live="polite" hidden></div>
+  <div id="sr-status" class="sr-only" aria-live="polite"></div>
   <div id="toast-stack" class="toasts" aria-live="polite"></div>
   <div id="tooltip" class="tooltip" hidden></div>
   <div id="modals" class="modal-root" hidden></div>

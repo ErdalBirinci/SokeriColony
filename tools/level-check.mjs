@@ -69,6 +69,8 @@ const COUNTER = {
   heat_stress: 'alveolar_vent',
   infection: 'waste_vent',
   fever: 'waste_vent',
+  clot: 'conduit',
+  fibrosis: 'repair_nexus',
 };
 
 let budget = 0; // research granted by objectives resolved before this age

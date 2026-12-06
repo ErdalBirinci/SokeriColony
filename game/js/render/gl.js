@@ -1,5 +1,6 @@
 import { diamondPath, project, screenToTile, visibleBounds } from './iso.js';
 import { REGIONS, RES, RESOURCES, STRUCTURE, TILE } from '../core/content.js';
+import { buildStructureDetail } from './structures.js';
 
 /*
  * SokeriColony 3D renderer.
@@ -26,26 +27,28 @@ const C = {
   steel: [0.085, 0.104, 0.132],
 };
 
+// Physical heights in renderer units (32 = one tile). Buildings need real
+// vertical mass or their machinery reads as props on a plate.
 const HEIGHTS = {
-  mitochondrion: 34,
-  muscle_plant: 38,
-  ketone_generator: 40,
-  lactate_fermenter: 36,
-  glycogen_depot: 44,
-  enzyme_refinery: 38,
-  vesicle_silo: 34,
-  insulin_gate: 28,
-  glucose_pump: 30,
-  alveolar_vent: 30,
-  adipose_tap: 26,
-  waste_vent: 22,
-  habitat: 32,
-  stem_vat: 36,
-  sensor_tower: 62,
-  signal_array: 46,
-  repair_nexus: 32,
-  immune_barracks: 38,
-  brain_citadel: 84,
+  mitochondrion: 44,
+  muscle_plant: 66,
+  ketone_generator: 68,
+  lactate_fermenter: 64,
+  glycogen_depot: 68,
+  enzyme_refinery: 66,
+  vesicle_silo: 62,
+  insulin_gate: 38,
+  glucose_pump: 44,
+  alveolar_vent: 48,
+  adipose_tap: 38,
+  waste_vent: 30,
+  habitat: 58,
+  stem_vat: 62,
+  sensor_tower: 96,
+  signal_array: 82,
+  repair_nexus: 54,
+  immune_barracks: 62,
+  brain_citadel: 120,
 };
 
 const REGION_LABEL_POS = {
@@ -589,6 +592,9 @@ export class Renderer3D {
     this.w = 1;
     this.h = 1;
     this.frameAvg = 16;
+    this.adaptAvg = 16;
+    this.adaptTimer = 0;
+    this.renderScale = 1;
     this.lightVP = new Float32Array(16);
     this.lightDir = new Float32Array([-0.46, -0.55, 0.79]);
     this.lightDir[0] = 0.499;
@@ -819,11 +825,27 @@ export class Renderer3D {
     this.hudCtx = hud.getContext('2d');
   }
 
+  /** Keep the frame under budget on weak GPUs by stepping the render scale. */
+  adapt(frameMs) {
+    if (!Number.isFinite(frameMs) || frameMs <= 0) return;
+    this.adaptAvg = this.adaptAvg * 0.92 + Math.min(80, frameMs) * 0.08;
+    this.adaptTimer += frameMs;
+    if (this.adaptTimer < 2000) return;
+    this.adaptTimer = 0;
+    if (this.adaptAvg > 23 && this.renderScale > 0.6) {
+      this.renderScale = Math.max(0.6, this.renderScale - 0.1);
+      this.resize();
+    } else if (this.adaptAvg < 14 && this.renderScale < 1) {
+      this.renderScale = Math.min(1, this.renderScale + 0.1);
+      this.resize();
+    }
+  }
+
   resize() {
     const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
-    const budget = Math.sqrt(3400000 / (w * h));
-    const dpr = Math.max(0.8, Math.min(this.maxDpr, budget));
+    const budget = Math.sqrt(3400000 / (w * h)) * this.renderScale;
+    const dpr = Math.max(0.55, Math.min(this.maxDpr, budget));
     if (w === this.w && h === this.h && Math.abs(dpr - this.dpr) < 0.02 && this.canvas.width) return;
     this.w = w;
     this.h = h;
@@ -923,7 +945,9 @@ export class Renderer3D {
         if ((bag[r] || 0) > best) { best = bag[r]; dominant = r; }
       }
       const conduit = !!(state.conduits && state.conduits[i]);
-      const tint = dominant ? pipeTint[dominant] : (conduit ? [0.72, 0.62, 0.98] : [0.92, 0.42, 0.52]);
+      const block = state.blockedPipes && state.blockedPipes[i];
+      const blocked = !!block && state.tick < block.until;
+      const tint = blocked ? [0.58, 0.07, 0.10] : dominant ? pipeTint[dominant] : (conduit ? [0.72, 0.62, 0.98] : [0.92, 0.42, 0.52]);
       const width = conduit ? 0.21 : 0.15;
       const z0 = 6;
       const z1 = conduit ? 5 : 4;
@@ -954,12 +978,14 @@ export class Renderer3D {
     }
 
     /* ---- particles travelling through the network ---- */
-    const sparkBudget = 260;
+    const sparkBudget = this.renderScale < 0.85 ? 140 : 260;
     let sparks = 0;
     for (const i of cells) {
       if (sparks >= sparkBudget) break;
       const x = i % W;
       const y = (i - x) / W;
+      const block = state.blockedPipes && state.blockedPipes[i];
+      if (block && state.tick < block.until) continue;
       const bag = state.pipes[i] || {};
       let dominant = null;
       let best = 1.5;
@@ -1041,7 +1067,6 @@ export class Renderer3D {
     const glow = stalled ? [0.95, 0.16, 0.2] : tint;
     const e = (on ? 1 : 0.16) * pulse;
     const seed = hash(bd.uid + 1.7);
-    const cat = def.cat;
     const inset = big ? 0.36 : 0.18;
     const bx = bd.x + inset;
     const by = bd.y + inset;
@@ -1065,74 +1090,44 @@ export class Renderer3D {
     part(bd.x - 0.04, bd.y + def.h + 0.02, 0.6, def.w + 0.08, 0.04, 0.9, frame, 1.2, glow, 0.45 * e, 0);
     part(bd.x + def.w + 0.02, bd.y - 0.04, 0.6, 0.04, def.h + 0.08, 0.9, frame, 1.2, glow, 0.45 * e, 0);
 
-    if (cat === 'storage') {
-      tube(bx, by, 2.2, bw, bh, H * 0.78, bodyCol, 0.9, tint, 0.05);
-      tube(bx - 0.04, by - 0.04, 2.2 + H * 0.78, bw + 0.08, bh + 0.08, 1.8, capCol, 1.5, glow, 0.3 * e);
-      tube(bx - 0.03, by - 0.03, 2.2 + H * 0.46, bw + 0.06, bh + 0.06, 1.2, frame, 1.5, glow, 0.45 * e);
-      const sx0 = bx + bw * 0.55;
-      const sy0 = by + bh * 0.55;
-      tube(sx0, sy0, 2.2, bw * 0.44, bh * 0.44, H * 1.02, bodyCol, 0.9, tint, 0.05);
-      tube(sx0 - 0.03, sy0 - 0.03, 2.2 + H * 1.02, bw * 0.44 + 0.06, bh * 0.44 + 0.06, 1.5, capCol, 1.5, glow, 0.35 * e);
-      part(bx + bw * 0.38, by + bh * 0.42, 2.2 + H * 0.6, bw * 0.5, 0.06, 0.5, frame, 1.3, lit, 0.5 * e);
-    } else if (cat === 'power') {
-      const bodyH = H * 0.62;
-      part(bx, by, 2.2, bw, bh, bodyH, bodyCol, 0.45, tint, 0.04, 0);
-      part(bx + 0.1, by + 0.1, 2.2 + bodyH, bw - 0.2, bh - 0.2, H * 0.2, glassCol, 2.6, [0, 0, 0], 0, 0);
-      part(bx + 0.04, by + 0.04, 2.2 + bodyH + H * 0.2, bw - 0.08, bh - 0.08, 1.3, capCol, 1.5, glow, 0.3 * e, 0);
-      part(bx + bw * 0.5 - 0.14, by + bh * 0.5 - 0.14, 2.2 + bodyH + H * 0.2 + 1.3, 0.28, 0.28, 0.4, lit, 1.8, glow, 0.7 * e, 0);
-      for (let k = 0; k < 5; k++) {
-        const fx = bx + 0.1 + ((bw - 0.24) / 4) * k;
-        part(fx, bd.y - 0.02, 3.2, 0.055, def.h + 0.08, bodyH * 0.72, frame, 1.3, glow, 0.22 * e, 0);
-      }
-      part(bx + bw * 0.5 - 0.1, by + bh * 0.5 - 0.1, 2.2 + bodyH, 0.2, 0.2, H * 0.22, capCol, 1.6, [0, 0, 0], 0, 0);
-      part(bx + bw * 0.5 - 0.11, by + bh * 0.5 - 0.11, 2.2 + bodyH + H * 0.22, 0.22, 0.22, 0.5, lit, 2.0, glow, 0.85 * e, 0);
-    } else if (cat === 'defense') {
-      part(bx, by, 2.2, bw, bh, H * 0.5, bodyCol, 0.4, tint, 0.04, 0);
-      part(bx + 0.06, by + 0.06, 2.2 + H * 0.5, bw - 0.12, bh - 0.12, H * 0.1, glassCol, 2.4, [0, 0, 0], 0, 0);
-      tube(bx + bw * 0.5, by + bh * 0.5, 2.2 + H * 0.6, bw * 0.32, bh * 0.32, H * 0.28, frame, 1.2, glow, 0.4 * e);
-      part(bx + bw * 0.28, by + bh * 0.44, 2.2 + H * 0.74, bw * 0.62, 0.07, 0.07, capCol, 1.8, glow, 0.7 * e, 0.6);
-      part(bx + 0.1, by + bh - 0.1, 2.2 + H * 0.46, bw - 0.2, 0.05, 0.45, frame, 1.3, glow, 0.35 * e);
-    } else if (cat === 'command') {
-      const tiers = [
-        [0, 0, 1, 1, H * 0.38],
-        [0.16, 0.16, 0.68, 0.68, H * 0.3],
-        [0.3, 0.3, 0.4, 0.4, H * 0.22],
-      ];
-      let z = 2.2;
-      tiers.forEach((tr, i) => {
-        part(bx + bw * tr[0], by + bh * tr[1], z, bw * tr[2], bh * tr[3], tr[4], bodyCol, 0.6, tint, 0.05, 0);
-        part(bx + bw * tr[0] + 0.03, by + bh * tr[1] + 0.03, z + tr[4] - H * 0.05, bw * tr[2] - 0.06, bh * tr[3] - 0.06, H * 0.05, glassCol, 2.6, [0, 0, 0], 0, 0);
-        part(bx + bw * tr[0] - 0.02, by + bh * tr[1] - 0.02, z + tr[4] - 1.2, bw * tr[2] + 0.04, bh * tr[3] + 0.04, 1.1, frame, 1.5, glow, (0.5 + i * 0.2) * e, 0);
-        z += tr[4];
-      });
-      part(bx + bw * 0.42, by + bh * 0.42, z, 0.14, 0.14, 15, mix3(frame, tint, 0.3), 1.4, glow, 0.8 * e, 0);
-      part(bx + bw * 0.34, by + bh * 0.34, z + 15, bw * 0.32, bh * 0.32, 1.4, capCol, 2.0, glow, 0.6 * e, 0);
-    } else if (cat === 'support') {
-      part(bx, by, 2.2, bw, bh, H * 0.62, bodyCol, 0.5, tint, 0.04, 0);
-      part(bx + 0.09, by + 0.09, 2.2 + H * 0.62, bw - 0.18, bh - 0.18, H * 0.13, glassCol, 2.6, [0, 0, 0], 0, 0);
-      part(bx, by, 2.2 + H * 0.75, bw, bh, 1.2, frame, 1.5, glow, 0.5 * e, 0);
-      if (def.id === 'sensor_tower' || def.id === 'signal_array') {
-        part(bx + bw * 0.5 - 0.045, by + bh * 0.5 - 0.045, 2.2 + H * 0.76, 0.09, 0.09, 26, frame, 1.4, glow, 0.6 * e, 0);
-        part(bx + bw * 0.32, by + bh * 0.32, 2.2 + H * 0.76 + 24, bw * 0.36, bh * 0.36, 2.2, capCol, 2.0, glow, 0.6 * e, 0);
-        part(bx + bw * 0.5 - 0.03, by + bh * 0.5 - 0.03, 2.2 + H * 0.76 + 18, 0.06, 0.06, 0.5, lit, 2.2, glow, 1.4 * e, 0);
-      } else {
-        part(bx + bw * 0.2, by + bh * 0.2, 2.2 + H * 0.76 + 1.2, bw * 0.6, bh * 0.6, 3.2, glassCol, 2.4, [0, 0, 0], 0, 0);
-      }
-    } else if (def.id === 'insulin_gate') {
-      part(bx, by, 2.2, 0.11, bh, H * 0.86, frame, 1.4, glow, 0.35 * e, 0);
-      part(bx + bw - 0.11, by, 2.2, 0.11, bh, H * 0.86, frame, 1.4, glow, 0.35 * e, 0);
-      part(bx, by + 0.06, 2.2 + H * 0.68, bw, 0.1, 0.3, glassCol, 2.5, [0, 0, 0], 0, 0);
-      part(bx, by + 0.04, 2.2 + H * 0.78, bw, 0.16, 0.14, lit, 2.0, glow, 1.2 * e, 0);
-    } else {
-      tube(bx + bw * 0.08, by + bh * 0.08, 2.2, bw * 0.84, bh * 0.84, H * 0.76, bodyCol, 0.9, tint, 0.05);
-      tube(bx + 0.02, by + 0.02, 2.2 + H * 0.76, bw * 0.9, bh * 0.9, 1.5, frame, 1.5, glow, 0.5 * e);
-      part(bx + bw * 0.22, by + bh * 0.22, 2.2 + H * 0.4, bw * 0.72, 0.09, 0.7, frame, 1.5, glow, 0.55 * e, -0.5);
-      tube(bx + bw * 0.4, by + bh * 0.4, 2.2 + H * 0.74, 0.18, 0.18, 0.8, capCol, 2.0, glow, 0.6 * e);
-    }
+    // Each structure has its own detail kit. The shared plinth above and the
+    // service edge keep the skyline consistent without repeating silhouettes.
+    buildStructureDetail(
+      {
+        part,
+        tube,
+        mix: mix3,
+        palette: {
+          body: bodyCol,
+          frame,
+          glass: glassCol,
+          cap: capCol,
+          glow,
+          lit,
+          tint,
+          graphite: C.graphite,
+          steel: C.steel,
+          dark: [0.014, 0.018, 0.024],
+          brass: [0.46, 0.34, 0.17],
+        },
+        dims: { bx, by, bw, bh, H, base, inset, big, seed, e, on, stalled },
+        time: t,
+      },
+      bd,
+      def,
+      t,
+    );
 
-    // Vertical window band + vent line: always-on detail so every footprint reads.
-    part(bx + 0.03, by + 0.03, 2.2 + H * 0.22, bw - 0.06, 0.035, 0.9, lit, 1.8, glow, 0.42 * e, 0);
-    part(bx + 0.03, by + 0.03, 2.2 + H * 0.5, 0.035, bh - 0.06, 0.6, lit, 1.8, glow, 0.3 * e, 0);
+    // Glazed service band and wall lamp on the two visible faces. This is the
+    // architectural layer the detail kits sit on: without it the machinery
+    // floats on a plinth instead of belonging to a building.
+    if (['power', 'support', 'defense', 'intake', 'command'].includes(def.cat)) {
+      const bandZ = 2.2 + H * 0.34;
+      const bandH = Math.max(1.1, H * 0.055);
+      part(bx + 0.05, by - 0.012, bandZ, bw * 0.58, 0.025, bandH, glassCol, 2.5, [0, 0, 0], 0);
+      part(bx - 0.012, by + 0.05, bandZ, 0.025, bh * 0.58, bandH, glassCol, 2.5, [0, 0, 0], 0);
+      part(bx + 0.05, by - 0.016, bandZ + bandH + 0.25, bw * 0.24, 0.02, 0.2, lit, 1.8, glow, 0.55 * e, 0);
+    }
   }
   /* ---------------------------------------------------------------- passes */
 
@@ -1331,7 +1326,136 @@ export class Renderer3D {
     const bounds = visibleBounds(this.cam, this.canvas, state.map.w, state.map.h);
     this.drawRegionLabels(state, ctx, bounds);
     this.drawMarkers(state, ctx);
+    this.drawSpatial(state, ctx);
+    if (ui.lens) this.drawFlowLens(state, ctx, bounds);
     this.drawOverlays(state, ctx, ui);
+    ctx.restore();
+  }
+
+  drawSpatial(state, ctx) {
+    const W = state.map.w;
+    const blocked = Object.entries(state.blockedPipes || {}).filter(([, b]) => state.tick < b.until);
+    if (blocked.length) {
+      let cx = 0;
+      let cy = 0;
+      for (const [key] of blocked) {
+        const i = Number(key);
+        const x = i % W;
+        const y = (i - x) / W;
+        const p = project(x + 0.5, y + 0.5);
+        cx += p.x;
+        cy += p.y;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 78, 92, 0.9)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 4, 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(p.x - 4, p.y - 8);
+        ctx.lineTo(p.x + 4, p.y);
+        ctx.moveTo(p.x + 4, p.y - 8);
+        ctx.lineTo(p.x - 4, p.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+      const label = 'CLOT';
+      const tw = ctx.measureText(label).width;
+      const mx = cx / blocked.length;
+      const my = cy / blocked.length;
+      ctx.fillStyle = 'rgba(30, 8, 12, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(mx - tw / 2 - 6, my - 32, tw + 12, 14, 7);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 120, 130, 0.95)';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, mx, my - 22);
+      ctx.restore();
+    }
+    for (const key of Object.keys(state.floodCells || {})) {
+      const cell = state.floodCells[key];
+      if (state.tick >= cell.until) continue;
+      const i = Number(key);
+      const x = i % W;
+      const y = (i - x) / W;
+      const p = project(x + 0.5, y + 0.5);
+      ctx.save();
+      ctx.fillStyle = 'rgba(200, 70, 140, 0.35)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 3, 6 + Math.sin(this.time * 4 + i) * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawFlowLens(state, ctx, bounds) {
+    const W = state.map.w;
+    const cap = state.nets ? state.nets.cap : null;
+    ctx.save();
+    for (const i of Object.keys(state.pipes).map(Number)) {
+      const x = i % W;
+      const y = (i - x) / W;
+      if (x < bounds.x0 - 1 || x > bounds.x1 + 1 || y < bounds.y0 - 1 || y > bounds.y1 + 1) continue;
+      const bag = state.pipes[i];
+      if (!bag) continue;
+      const limit = cap ? cap[i] : 12;
+      let load = 0;
+      for (const r of RESOURCES) load = Math.max(load, (bag[r] || 0) / Math.max(1, limit));
+      const block = state.blockedPipes && state.blockedPipes[i];
+      const blocked = !!block && state.tick < block.until;
+      const p = project(x + 0.5, y + 0.5);
+      const col = blocked ? [220, 60, 74] : load > 0.9 ? [244, 120, 80] : load > 0.5 ? [226, 186, 90] : [86, 200, 200];
+      ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${blocked ? 0.35 : 0.08 + load * 0.26})`;
+      diamondPath(ctx, x, y);
+      ctx.fill();
+      if (!blocked) {
+        let best = null;
+        let bestLoad = load;
+        const around = [[1, 0, i + 1], [-1, 0, i - 1], [0, 1, i + W], [0, -1, i - W]];
+        for (const [dx, dy, n] of around) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= state.map.h) continue;
+          const nb = state.pipes[n];
+          if (!nb) continue;
+          let nl = 0;
+          for (const r of RESOURCES) nl = Math.max(nl, (nb[r] || 0) / Math.max(1, cap ? cap[n] : 12));
+          if (nl < bestLoad) {
+            bestLoad = nl;
+            best = [dx, dy];
+          }
+        }
+        if (best) {
+          ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},0.85)`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - 4 - load * 6);
+          ctx.lineTo(p.x + best[0] * 14, p.y - 4 - load * 6 + best[1] * 7);
+          ctx.stroke();
+        }
+      } else {
+        ctx.strokeStyle = 'rgba(255, 90, 100, 0.9)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(p.x - 5, p.y - 9);
+        ctx.lineTo(p.x + 5, p.y + 1);
+        ctx.moveTo(p.x + 5, p.y - 9);
+        ctx.lineTo(p.x - 5, p.y + 1);
+        ctx.stroke();
+      }
+    }
+    for (const bd of state.buildings) {
+      if (!bd.stalled) continue;
+      const def = STRUCTURE[bd.id];
+      const p = project(bd.x + def.w / 2, bd.y + def.h / 2);
+      ctx.strokeStyle = 'rgba(255, 92, 100, 0.9)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 18, 11, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1376,7 +1500,7 @@ export class Renderer3D {
       if (!bd.stalled && bd.on !== false) continue;
       const def = STRUCTURE[bd.id];
       if (!def) continue;
-      const H = (HEIGHTS[bd.id] || 30) * (def.w * def.h >= 4 ? 1.16 : 1);
+      const H = (HEIGHTS[bd.id] || 30) * (def.w * def.h >= 4 ? 1.1 : 1);
       const p = project(bd.x + def.w / 2, bd.y + def.h / 2);
       const y = p.y - H - 10;
       ctx.save();

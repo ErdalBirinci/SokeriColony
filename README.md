@@ -67,17 +67,17 @@ Isometric canvas rendering, depth-sorted structures, live pipe ribbons tinted by
 
 ![Colony overview](assets/screenshots/game-overview.webp)
 
-Every one of the 21 structures has its own silhouette: a cold graphite body, a glass roof with a specular sweep, an emissive rim in its accent colour, a roof kit (turbine rings, storage drums, antenna masts, vent stacks) and an icon badge. Larger buildings step up to a second tier so the skyline has mass, and starving structures raise a warning arc on their foundation instead of a permanent halo. Pipes are drawn as capsule tubes with a resource-tinted core and a travelling packet.
+Every one of the 21 structures has a hand-built detail kit in `render/structures.js`: twin contractile bundles and a finned heat block for the muscle plant, ribbed silos and a ladder for the glycogen depot, a lattice mast and radar dish for the sensor tower, a three-tier colonnade and spire for the citadel. Kits are assembled from the same graphite, steel, glass and emissive materials, sit on a shared plinth, and are tall enough to read as buildings rather than props. Starving structures raise a warning arc on their foundation instead of a permanent halo. Pipes are drawn as capsule tubes with a resource-tinted core and a travelling packet.
 
-The inspector shows throughput, store contents, upkeep, connected region and the exact reason a structure is dead. Selection draws roof brackets and corner posts around the actual volume; hover prints the tile coordinate. The host map in the bottom-right corner is a live minimap — click or drag it to fly the camera there. Everything runs on flat ES modules with no build step; the terrain is flat-shaded and buildings reuse one cached shadow sprite. A 30-structure demo measured about 9 ms per render at 2× DPR in Chromium (down from 15 ms before that pass).
+The inspector shows throughput, store contents, upkeep, connected region and the exact reason a structure is dead. Selection draws roof brackets and corner posts around the actual volume; hover prints the tile coordinate. The host map in the bottom-right corner is a live minimap — click or drag it to fly the camera there. Everything runs on flat ES modules with no build step; the terrain is flat-shaded and the renderer scales its drawing buffer and particle budget instead of dropping frames. The `?demo=1` scene places 30 structures across all seven categories for a visual and performance pass.
 
 ### Field training
 
-A six-step training card inside the build rail teaches the first age: lay a pipe run, add a generator, vent the exhaust, start protein production, grow the population, survive into Childhood. Every step is derived from colony state, so it works on any save and disappears when done — or when you skip it.
+A six-step training card inside the build rail teaches the first age: lay a pipe run, add a generator, vent the exhaust, start protein production, grow the population, survive into Childhood. Every step is derived from colony state, so it works on any save and disappears when done — or when you skip it. On phones the same hint follows you onto the map when the build sheet is minimised, then steps aside for the inspector or the expanded sheet.
 
 ![Field training](assets/screenshots/game-training.webp)
 
-Below it sit the blueprint controls: copy an area, then stamp that layout anywhere on the host.
+Below it sit the blueprint controls: copy an area, rotate it, mirror it, share it as a code, or paste a layout from another colony and stamp it anywhere it fits.
 
 ### Objectives and forecast
 
@@ -224,10 +224,12 @@ Map generation is seeded and deterministic: highways and the bronchial trunk are
 | Infancy | 1–3 | ×1.00 | None — the tutorial |
 | Childhood | 4–8 | ×1.15 | Growth Spurt (demand +25%, growth halved) |
 | Puberty | 9–14 | ×1.25 | Hormone Storm (intake −40%, demand +35%), Insulin Resistance (intake −50%), second storm |
-| Marathon Training | 15–20 | ×1.40 | Training Block (demand +70%, protein −20%), Heat Stress, Race Pace |
-| Winter Infection | 21–27 | ×1.50 | Pathogen Bloom (lactate injection, upkeep +20%), Fever, second wave |
+| Marathon Training | 15–20 | ×1.40 | Training Block (demand +70%, protein −20%), Heat Stress, Vascular Clot (seals two pipe segments) |
+| Winter Infection | 21–27 | ×1.50 | Pathogen Bloom (local lactate flood, upkeep +20%), Fibrotic Scarring (calcifies one buildable tile), Fever, second wave |
 
 Crisis severity is reduced by `mods.crisis` (insulin sensitivity tech −35%, anti-inflammatory protocol −20%) and by sensor towers (−12% each, capped at −40%). Immune Barracks build immunity up to 100; matured immunity cuts an infection's lactate flood and tissue damage by up to 60%.
+
+Three crises are spatial instead of global. A **vascular clot** blocks two pipe segments for its duration, which splits the network until you reroute around it. **Fibrotic scarring** turns one buildable tissue tile into permanent calcified ground. A **pathogen bloom** injects lactate into a local cluster of tiles and marks the flooded cells on the map, so the immune response has a place as well as a number.
 
 Objectives are checked every tick. Each completed objective pays research and protein, and the objective panel lists rewards, active crises and the forecast.
 
@@ -254,7 +256,7 @@ On top of the age objectives, every seed offers **two optional host goals**, dra
 
 **Pipe runs.** Selecting Vessel Pipe or Myelin Conduit and dragging lays an L-shaped run from the last cell toward the pointer, spending protein per segment and stopping at calcified tissue, airways or a structure. Demolish mode supports the same drag to remove a run of pipes.
 
-**Blueprints.** `C` starts an area copy: drag a rectangle and every pipe, conduit and structure fully inside it is captured (`3×2 · 6 pipes · 2 structures` is shown in the rail). The copy immediately arms paste mode; clicking stamps the layout with the full cost charged per piece and reports how many pieces were blocked. `Esc` leaves either mode.
+**Blueprints.** `C` starts an area copy: drag a rectangle and every pipe, conduit and structure fully inside it is captured (`3×2 · 6 pipes · 2 structures` is shown in the rail). `R` rotates the copy, `M` mirrors it, and **Code** turns it into a short `SCB1.…` share string that another colony can paste back. The copy arms paste mode; clicking stamps the layout with the full cost charged per piece and reports how many pieces were blocked. `Esc` leaves either mode.
 
 **Exchange.** The colony records screen exports the current snapshot as a JSON save, or exports a **replay**: the seed, the host profile and the ordered list of every build, demolish, unpipe and research command with the tick it was issued. Importing a replay rebuilds the colony by stepping the simulation and applying each command on its original tick, which is exact because the simulation is deterministic.
 
@@ -317,6 +319,7 @@ game/
   js/settings.js            persisted sound, motion and palette settings
   js/core/
     replay.js               seed + command log export and rebuild
+    blueprint.js            rotate, mirror, encode/decode layout codes
     content.js              resources, 21 structures, 14 techs, 5 ages
     io.js                   structure input/output table and port geometry
     mapgen.js               seeded 44×36 map, districts, tutorial district
@@ -328,8 +331,9 @@ game/
   js/render/
     iso.js                  diamond projection, picking, camera helpers
     index.js                renderer factory (WebGL2, ?gl=0 for the 2D path)
-    gl.js                   WebGL2 scene: instanced geometry, lighting, shadows,
-                            bloom, particles, per-age grade, HUD overlay
+    gl.js                   WebGL2 scene: plinths, lighting, shadows, bloom,
+                            particles, per-age grade, HUD overlay
+    structures.js           per-structure detail kits (21 builders)
     renderer.js             Canvas2D fallback renderer (tiles, pipes, overlays)
   js/ui/
     ui.js                   HUD, build rail, inspector, modals, toasts
@@ -340,8 +344,10 @@ game/
   pages.yml                 builds and deploys the static site to Pages
 tools/
   serve.mjs                 zero-dependency static server for local play
-  smoke.mjs                 headless core test (determinism, saves, logistics)
+  smoke.mjs                 headless core test (determinism, saves, logistics,
+                            blueprints, spatial crises)
   level-check.mjs           map feasibility, crisis counters and pacing checks
+  balance.mjs               seeded 27-day sweep across host profiles
 docs/
   art-direction.md          silhouette, palette and material rules for the 3D kits
 design/
@@ -350,7 +356,7 @@ design/
 
 Separation is strict: `core/*` never touches the DOM and is importable from Node, which is what makes the headless test possible. `render/*` reads state but never mutates it. `ui/*` reads state and calls explicit game actions.
 
-The world is drawn by a WebGL2 renderer (`render/gl.js`) that keeps the same diamond projection (`(x−y)·32, (x+y)·16`), so picking, the minimap and every HUD overlay stay on the original camera maths. One instanced mesh shader draws extruded structures (kits per category, glass canopies, lit rims, masts, tanks), a second instanced pass draws the tile floor with a shadow map and per-tile region tint, and additive point particles carry sparks along the pipe network. A post chain runs a bright pass, two blur iterations, bloom, a per-age colour grade, vignette and film grain; contrast mode switches palette and the whole scene fades to a red edge as viability drops. A small overlay canvas draws region labels, hover, selection brackets, blueprints and stalled-building markers.
+The world is drawn by a WebGL2 renderer (`render/gl.js`) that keeps the same diamond projection (`(x−y)·32, (x+y)·16`), so picking, the minimap and every HUD overlay stay on the original camera maths. One instanced mesh shader draws each structure's plinth and its own detail kit (tanks, silos, flues, masts, glazing, lit rims), a second instanced pass draws the tile floor with a shadow map and per-tile region tint, and additive point particles carry sparks along the pipe network. The detail kits were moved out of the renderer into `structures.js`, so a silhouette can be changed without touching the draw loop. A post chain runs a bright pass, two blur iterations, bloom, a per-age colour grade, vignette and film grain; contrast mode switches palette and the whole scene fades to a red edge as viability drops. A small overlay canvas draws region labels, hover, selection brackets, blueprints and stalled-building markers.
 
 Everything is budget-scaled (drawing buffer is capped around 3.4 Mpx) and falls back to the Canvas2D renderer when WebGL2 is missing; `?gl=0` forces the old path, `?raw=1` and `?flat=1` disable post and lighting for debugging.
 
@@ -390,6 +396,7 @@ The core is tested headlessly with Node:
 ```bash
 node tools/smoke.mjs
 node tools/level-check.mjs
+node tools/balance.mjs --seeds 4 --days 27
 ```
 
 It asserts, among other things:
@@ -404,7 +411,13 @@ It asserts, among other things:
 - placement rules reject pumps on tissue, pipes on airways, structures on calcified tiles, a second citadel and the citadel outside the brain;
 - all 21 structures have at least one legal tile on the generated map;
 - seven simulated minutes of an active colony stay finite and above 60 viability;
-- cutting both intakes drops viability and never produces NaN.
+- cutting both intakes drops viability and never produces NaN;
+- blueprint rotation, mirroring and share-code round-trips preserve every piece, and a corrupt code is rejected;
+- a clot seals pipe segments, holds their contents and clears when it expires;
+- fibrosis calcifies a buildable tile, and a pathogen bloom marks local flood cells;
+- run history is sampled for the end-of-run viability chart.
+
+The balance sweep runs four seeds across all four host profiles for the full 27 days, reports wins, defeats, timeout, median end day, median structures built, and the first persistent failure cause. It is a crash and pacing check, not an auto-player: the policy is deliberately simple, so its win rate is a floor rather than a prediction of human play.
 
 Additional checks run in the browser during development:
 
@@ -415,7 +428,7 @@ Additional checks run in the browser during development:
 - **Settings and training.** Sound, reduced motion and high-contrast classes applied and persisted to `localStorage`; skipping training hid the card for good.
 - **Exchange.** A save file round-tripped through import with tick, host profile and pipe count intact, and a replay rebuilt to its recorded end tick.
 
-What is **not** covered: automated end-to-end browser tests, a real-mouse drag (the run and blueprint drags were driven with synthetic pointer events), touch devices, screen-reader verification, and a 27-day full playthrough in one sitting. Balance values were tuned against short and mid-length runs, not against a large player sample.
+What is **not** covered: automated end-to-end browser tests, a real-mouse drag (the run and blueprint drags were driven with synthetic pointer events), a physical touch device (pinch and tap were exercised with synthetic pointer events in Chromium at 390×844 and 390×667), screen-reader verification, and a 27-day full playthrough in one sitting. Balance values were tuned against the seeded sweep and short runs, not against a large player sample.
 
 ---
 
@@ -425,6 +438,7 @@ What is **not** covered: automated end-to-end browser tests, a real-mouse drag (
 | --- | --- |
 | Left drag | Pan the district (or lay pipes while a pipe is selected) |
 | Right drag / middle drag | Pan |
+| Pinch / two-finger drag | Zoom / pan on touch screens |
 | Wheel | Zoom toward the cursor |
 | Left click | Select a structure, or place the current build |
 | Shift + click | Keep building the same structure |
@@ -433,6 +447,8 @@ What is **not** covered: automated end-to-end browser tests, a real-mouse drag (
 | `1` `2` `3` | Speed 1×, 2×, 4× |
 | Arrows + `Enter` | Move the placement cursor, then build or demolish |
 | `C` / `V` | Copy an area / paste the copied layout |
+| `R` / `M` | Rotate / mirror the copied layout |
+| `L` | Toggle the flow lens |
 | `D` | Demolish mode (drag to remove a pipe run) |
 | `T` | Technology tree |
 | `O` | Objectives, host goals and forecast |
@@ -450,21 +466,20 @@ What is **not** covered: automated end-to-end browser tests, a real-mouse drag (
 
 **Why the host's ages are the difficulty curve.** Discrete crises with telegraphs create planning windows: you build the depot before the storm, not during it. Sensor towers convert uncertainty into foresight, which is the most satisfying upgrade in the game.
 
-**Known rough edges.** The ATP network can saturate between crises and show a flat `0.0/s` balance; generators throttle by design, but the readout could explain it better. The tutorial relies on the age briefings and the field manual rather than step-by-step pointers. Late-game pipe planning becomes dense and there is no blueprint or copy-paste tool yet.
+**Known rough edges.** The ATP network can saturate between crises and show a flat `0.0/s` balance; generators throttle by design, but the readout could explain it better. The training card and map hint are derived from colony state, so a hand-edited save can show a stale step. Late-game pipe planning is still dense even with blueprints. The detail kits add geometry: the renderer scales its buffer and spark budget, but a high-DPR phone is the tightest performance budget.
 
 ---
 
 ## Roadmap
 
-Pipe dragging, blueprints, training, audio, replays, accessibility and CI are implemented. What is still worth doing:
+Pipe dragging, touch camera controls, blueprints with rotation, mirroring and share codes, training, audio, replays, accessibility and CI are implemented. What is still worth doing:
 
-1. **Touch controls**: pinch to zoom, drag to pan, long-press to place. The layout adapts, but the input model is still desktop-first.
-2. **Blueprint rotation and mirroring**, plus a shift-click multi-stamp, so a district layout can be reused in the other half of the body.
-3. **More ages**: recovery, old age, a second host, with slower structural crises rather than new multipliers.
-4. **Deeper audio**: mix the hum and the alarm against a per-age ambient bed, and duck the alarm while paused.
-5. **Moddable content**: structures and technologies are already plain data in `content.js`; a JSON loader would let a seed pack define new districts.
-6. **Balance instrumentation**: export a run's viability curve with the replay so tuning is data rather than intuition.
-7. **Screen-reader pass** on the build rail and inspector, above the current keyboard support.
+1. **More ages**: recovery, old age, a second host, with slower structural crises rather than new multipliers.
+2. **Deeper audio**: mix the hum and the alarm against a per-age ambient bed, and duck the alarm while paused.
+3. **Moddable content**: structures and technologies are already plain data in `content.js`; a JSON loader would let a seed pack define new districts.
+4. **Run telemetry export**: the viability curve is sampled in state, but it is not yet exported with the replay or shown as a comparison between runs.
+5. **Screen-reader pass** on the build rail and inspector, above the current keyboard and ARIA support.
+6. **Real-device performance pass** for high-DPR phones, with a frame-time overlay instead of the current budget heuristics.
 
 ---
 

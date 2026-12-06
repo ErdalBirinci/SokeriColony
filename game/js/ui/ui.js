@@ -30,6 +30,9 @@ export class UI {
     this.pendingEra = null;
     this.modalKind = null;
     this.lastTutorialKey = '';
+    this.lastInspectorUid = null;
+    this.lastCoachKey = '';
+    this.coachDismissed = new Set();
   }
 
   mount() {
@@ -48,6 +51,17 @@ export class UI {
       inspector: document.getElementById('inspector'),
       topbar: document.getElementById('topbar'),
       buildbar: document.getElementById('buildbar'),
+      sheetBtn: document.getElementById('btn-sheet'),
+      bpRotate: document.getElementById('btn-bp-rotate'),
+      bpMirror: document.getElementById('btn-bp-mirror'),
+      bpCode: document.getElementById('btn-bp-code'),
+      lensBtn: document.getElementById('btn-lens'),
+      lensLegend: document.getElementById('lens-legend'),
+      zoomIn: document.getElementById('zoom-in'),
+      zoomOut: document.getElementById('zoom-out'),
+      zoomReset: document.getElementById('zoom-reset'),
+      coach: document.getElementById('coach'),
+      srStatus: document.getElementById('sr-status'),
       logFeed: document.getElementById('log-feed'),
       crisisStrip: document.getElementById('crisis-strip'),
       toasts: document.getElementById('toast-stack'),
@@ -64,6 +78,8 @@ export class UI {
       btnSound: document.getElementById('btn-sound'),
     };
 
+    this.el.inspector.setAttribute('role', 'region');
+    this.el.inspector.setAttribute('aria-label', 'Structure inspector');
     this.buildChips();
     this.buildTabs();
     this.renderBuildList();
@@ -98,7 +114,9 @@ export class UI {
           .filter(Boolean)
           .join('<br>');
         const locked = def.tech && !state.techs.includes(def.tech);
-        return `<button type="button" class="build-item ${locked ? 'locked' : ''}" data-build="${def.id}">
+        const costLabel = [cost.protein ? `${cost.protein} protein` : '', cost.atp ? `${cost.atp} ATP` : ''].filter(Boolean).join(' and ');
+        const label = `${def.name}. ${costLabel || 'No cost'}${locked ? ', locked' : ''}`;
+        return `<button type="button" class="build-item ${locked ? 'locked' : ''}" data-build="${def.id}" aria-label="${escapeAttr(label)}" aria-pressed="false">
           ${icon(def.glyph)}
           <span class="name">${def.name}</span>
           <span class="meta">${def.stats ? def.stats.split('·')[0].trim() : ''}</span>
@@ -121,6 +139,21 @@ export class UI {
     this.el.btnSound.addEventListener('click', () => this.game.setSetting('sound', !this.game.settings.sound));
     this.el.bpCopy.addEventListener('click', () => this.game.startBlueprintCopy());
     this.el.bpPaste.addEventListener('click', () => this.game.startBlueprintPaste());
+    this.el.bpRotate.addEventListener('click', () => this.game.rotateLayout(1));
+    this.el.bpMirror.addEventListener('click', () => this.game.mirrorLayout());
+    this.el.bpCode.addEventListener('click', () => this.openBlueprintCode());
+    this.el.lensBtn.addEventListener('click', () => this.game.toggleLens());
+    this.el.sheetBtn.addEventListener('click', () => this.toggleSheet());
+    this.el.zoomIn.addEventListener('click', () => this.game.zoomBy(1.25));
+    this.el.zoomOut.addEventListener('click', () => this.game.zoomBy(0.8));
+    this.el.zoomReset.addEventListener('click', () => this.game.renderer.centerOnStarter?.(this.game.state));
+    this.el.coach.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-action="coach-dismiss"]')) return;
+      const p = tutorialProgress(this.game.state);
+      this.coachDismissed.add(p.index);
+      this.el.coach.hidden = true;
+      this.lastCoachKey = '';
+    });
     this.el.tutorial.addEventListener('click', (e) => {
       if (e.target.closest('[data-action="skip-tutorial"]')) this.game.setSetting('tutorialDone', true);
     });
@@ -253,6 +286,8 @@ export class UI {
     this.updateBuildStates();
     this.syncReadout();
     this.syncInspector();
+    this.syncLens();
+    this.syncCoach();
     this.syncLog();
     this.syncCrisis();
     this.renderTutorial();
@@ -311,6 +346,8 @@ export class UI {
       el.classList.toggle('locked', !!locked);
       el.classList.toggle('poor', !locked && poor);
       el.classList.toggle('sel', this.game.buildId === def.id);
+      el.setAttribute('aria-pressed', String(this.game.buildId === def.id));
+      el.setAttribute('aria-disabled', String(!!locked));
     }
     this.el.btnCancel.hidden = !this.game.buildId && !this.game.demolishMode;
     this.el.btnDemolish.classList.toggle('active', this.game.demolishMode);
@@ -337,6 +374,8 @@ export class UI {
     const uid = this.game.selectedUid;
     const key = uid ? `b:${uid}:${state.buildings.find((b) => b.uid === uid)?.on}` : '';
     if (!uid) {
+      if (this.lastInspectorUid !== null) this.announce('Inspector closed.');
+      this.lastInspectorUid = null;
       this.el.inspector.hidden = true;
       this.lastInspectorKey = '';
       return;
@@ -344,6 +383,11 @@ export class UI {
     const wasHidden = this.el.inspector.hidden;
     this.el.inspector.hidden = false;
     if (wasHidden) this.placeInspector();
+    if (this.lastInspectorUid !== uid) {
+      this.lastInspectorUid = uid;
+      const def = STRUCTURE[state.buildings.find((x) => x.uid === uid)?.id];
+      if (def) this.announce(`${def.name} selected. Inspector open.`);
+    }
     if (key !== this.lastInspectorKey) {
       this.lastInspectorKey = key;
       const b = state.buildings.find((x) => x.uid === uid);
@@ -370,9 +414,23 @@ export class UI {
     el.style.setProperty('--insp-max', `${Math.max(0, sheetTop - top)}px`);
   }
 
+  stalledReasons(state, b) {
+    const def = STRUCTURE[b.id];
+    const out = [];
+    if (def.id !== 'brain_citadel' && !portsConnected(state, b)) out.push('No pipe touches this footprint.');
+    if (!b.on) out.push('The administration has powered it down.');
+    if (b.stalled) out.push('Its last tick could not pull the upkeep or input it needs.');
+    if ((state.stock.lactate || 0) > 90) out.push(`Lactate is pooled at ${Math.round(state.stock.lactate)}; every generator is throttled to 62%.`);
+    if ((state.atpRatio ?? 1) < 0.9) out.push('ATP demand is unmet across the circulation. Add a trunk, a buffer or another generator.');
+    if ((state.o2Ratio ?? 1) < 0.6) out.push('Oxygen intake is low; check the airway route and the alveolar vents.');
+    if ((state.efficiency ?? 1) < 0.95) out.push('Waste pressure is cutting generator efficiency.');
+    return out.slice(0, 3);
+  }
+
   buildingHtml(state, b) {
     const def = STRUCTURE[b.id];
     const connected = portsConnected(state, b);
+    const reasons = b.stalled || !connected ? this.stalledReasons(state, b) : [];
     const status = !b.on
       ? '<span class="status off"><i></i>Powered down</span>'
       : b.stalled
@@ -409,6 +467,7 @@ export class UI {
       </div>
       <div class="insp-body">
         ${status}
+        ${reasons.length ? `<div class="insp-reasons"><b>Diagnosis</b>${reasons.map((r) => `<span>${escapeHtml(r)}</span>`).join('')}</div>` : ''}
         <p class="insp-desc">${def.desc}</p>
         ${!connected && def.id !== 'brain_citadel' ? '<p class="insp-desc" style="color:#e2a0a0">No pipe touches this structure. Connect it to the circulation.</p>' : ''}
         <div class="insp-stats">
@@ -560,6 +619,88 @@ export class UI {
     this.el.tooltip.hidden = true;
   }
 
+  /* ---------- HUD helpers ---------- */
+
+  toggleSheet() {
+    const bar = this.el.buildbar;
+    if (!bar) return;
+    const peek = !bar.classList.contains('peek');
+    bar.classList.toggle('peek', peek);
+    this.el.sheetBtn.setAttribute('aria-expanded', String(!peek));
+    this.el.sheetBtn.textContent = peek ? 'Build' : 'Minimize';
+    this.placeInspector();
+    this.syncCoach();
+    this.announce(peek ? 'Build sheet minimised.' : 'Build sheet expanded.');
+  }
+
+  syncLens() {
+    if (!this.el.lensBtn) return;
+    const on = !!this.game.lens;
+    this.el.lensBtn.classList.toggle('active', on);
+    this.el.lensBtn.setAttribute('aria-pressed', String(on));
+    this.el.lensLegend.hidden = !on;
+  }
+
+  syncCoach() {
+    const el = this.el.coach;
+    if (!el || !this.game.state) return;
+    // The inspector already explains the selected structure; two overlapping
+    // cards in the same band would hide each other. On phones the expanded
+    // sheet carries the same training card, so the floating hint is only for
+    // map-first play (sheet minimised); on desktop the sheet is always there.
+    const phone = window.innerWidth <= 620;
+    const duplicatingCard = !phone || (this.el.buildbar && !this.el.buildbar.classList.contains('peek'));
+    if ((this.el.inspector && !this.el.inspector.hidden) || duplicatingCard) {
+      if (!el.hidden) el.hidden = true;
+      this.lastCoachKey = '';
+      return;
+    }
+    const p = tutorialProgress(this.game.state);
+    const hidden = p.complete || this.game.settings.tutorialDone || this.coachDismissed.has(p.index);
+    if (hidden) {
+      el.hidden = true;
+      return;
+    }
+    const key = `coach:${p.index}`;
+    if (key === this.lastCoachKey) return;
+    this.lastCoachKey = key;
+    el.innerHTML = `<span class="coach-step">Field hint ${p.index + 1}/${p.total}</span>
+      <p><b>${escapeHtml(p.step.title)}</b> ${escapeHtml(p.step.body)}</p>
+      <button type="button" class="coach-x" data-action="coach-dismiss">Got it</button>`;
+    el.hidden = false;
+  }
+
+  announce(text) {
+    const el = this.el.srStatus;
+    if (!el) return;
+    el.textContent = '';
+    window.setTimeout(() => {
+      if (this.el.srStatus) this.el.srStatus.textContent = text;
+    }, 20);
+  }
+
+  copyText(text, okMessage) {
+    const done = () => this.toast(okMessage, 'good');
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        done();
+      } catch {
+        this.toast('Copy failed. Select the text and copy it manually.', 'warn');
+      }
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(fallback);
+    else fallback();
+  }
+
   /* ---------- modals ---------- */
   openMenu() {
     this.openModal('menu');
@@ -622,6 +763,7 @@ export class UI {
     if (kind === 'settings') return this.settingsModal();
     if (kind === 'era') return this.eraModal();
     if (kind === 'end') return this.endModal();
+    if (kind === 'blueprint') return this.blueprintModal();
     return '';
   }
 
@@ -647,6 +789,7 @@ export class UI {
         <div class="slot"><div><h3>Field manual</h3><small>Controls, supply rules, crises</small></div><div class="slot-actions"><button class="btn small" data-action="open-manual">Open</button></div></div>
         <div class="slot"><div><h3>Settings</h3><small>Sound, reduced motion, contrast palette</small></div><div class="slot-actions"><button class="btn small" data-action="open-settings">Adjust</button></div></div>
         <div class="slot"><div><h3>Host profile</h3><small>${this.hostSummary()}</small></div><div class="slot-actions"><button class="btn small" data-action="open-objectives">Host goals</button></div></div>
+        <div class="slot"><div><h3>Daily host</h3><small>Today's seed, identical for everyone</small></div><div class="slot-actions"><button class="btn small" data-action="new-daily">Start daily</button></div></div>
         <div class="slot"><div><h3>Abandon colony</h3><small>Start a new host with a fresh seed</small></div><div class="slot-actions"><button class="btn small danger" data-action="open-saves">New colony</button></div></div>
       </div>`;
     return this.shell('menu', 'Administration', 'Paused', body, `<span style="margin-right:auto;color:var(--faint);font-size:10px">SokeriColony · deterministic build</span><button class="btn" data-close>Resume</button>`);
@@ -775,22 +918,85 @@ export class UI {
     return this.shell('era', 'Next age', m.name, body, `<button class="btn primary" data-close>Enter ${m.name}</button>`, 'slim era-shell');
   }
 
+  viabilitySpark(state) {
+    const history = Array.isArray(state.history) ? state.history : [];
+    if (history.length < 2) return '';
+    const w = 320;
+    const h = 64;
+    const pts = history.map((row, i) => {
+      const x = (i / (history.length - 1)) * w;
+      const y = h - (Math.max(0, Math.min(100, row[1] ?? 100)) / 100) * (h - 4) - 2;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Viability over the run">
+      <path d="M0,${h} L${pts.join(' L')} L${w},${h} Z" class="spark-fill"></path>
+      <polyline points="${pts.join(' ')}" class="spark-line"></polyline>
+    </svg>`;
+  }
+
   endModal() {
     const state = this.game.state;
     const victory = state.victory;
-    const body = `<div class="era-modal">
-      <div class="era-kicker">${victory ? 'The host holds' : 'Administration lost'}</div>
+    const day = Math.floor(state.tick / TICKS_PER_DAY) + 1;
+    const stats = state.stats || {};
+    const causes = [
+      ['ATP starvation', stats.lowAtpSeconds || 0],
+      ['oxygen debt', stats.lowO2Seconds || 0],
+      ['lactate pooling', stats.highLactateSeconds || 0],
+    ]
+      .filter(([, sec]) => sec > 5)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2);
+    const causeText = victory
+      ? 'The circulation held through every scheduled crisis.'
+      : causes.length
+        ? `Main pressure: ${causes.map(([name, sec]) => `${name} (${Math.round(sec / 60)} min)`).join(' and ')}.`
+        : 'No single pressure dominated; accumulated crisis damage ended the run.';
+    const daily = (state.seedLabel || '').startsWith('daily-');
+    const body = `<div class="era-modal end-modal">
+      <div class="era-kicker">${victory ? 'The host holds' : 'Administration lost'}${daily ? ' · daily host' : ''}</div>
       <h1>${victory ? 'Twenty-seven days.' : 'Viability zero.'}</h1>
       <div class="era-sub">${victory ? 'A colony the body keeps' : 'The host rejected the colony'}</div>
-      <p>${victory ? 'Every crisis passed through your pipes and out again. The body is still standing, and the colony is part of it now.' : 'The circulation emptied, the generators went quiet, and the tissue closed over the last of the settlement. Start a new host and try a different balance of intake and buffer.'}</p>
+      <p>${victory ? 'Every crisis passed through your pipes and out again. The body is still standing, and the colony is part of it now.' : 'The circulation emptied, the generators went quiet, and the tissue closed over the last of the settlement. The run below shows where the pressure came from.'}</p>
+      ${this.viabilitySpark(state)}
+      <p class="end-cause">${escapeHtml(causeText)}</p>
       <div class="end-stats">
-        <div><b>${Math.floor(state.tick / TICKS_PER_DAY) + 1}</b><small>days</small></div>
-        <div><b>${Math.floor(state.stats.peakPop)}</b><small>peak cells</small></div>
-        <div><b>${state.stats.built}</b><small>structures</small></div>
-        <div><b>${state.techs.length}</b><small>technologies</small></div>
+        <div><b>${day}</b><small>days</small></div>
+        <div><b>${Math.floor(stats.peakPop ?? state.colony.pop)}</b><small>peak cells</small></div>
+        <div><b>${stats.built ?? 0}</b><small>structures</small></div>
+        <div><b>${Math.round(stats.minViability ?? state.colony.viability)}</b><small>lowest viability</small></div>
       </div>
+      <p class="end-share">${escapeHtml(this.game.runSummary())}</p>
     </div>`;
-    return this.shell('end', victory ? 'Outcome' : 'Outcome', victory ? 'Colony complete' : 'Colony lost', body, `<button class="btn primary" data-action="new-game">New colony</button><button class="btn" data-action="open-saves">Load a save</button>`, 'slim');
+    return this.shell(
+      'end',
+      'Outcome',
+      victory ? 'Colony complete' : 'Colony lost',
+      body,
+      `<button class="btn primary" data-action="retry-seed">Retry seed</button><button class="btn" data-action="new-daily">Daily host</button><button class="btn small" data-action="copy-summary">Copy summary</button><button class="btn small" data-action="new-game">New colony</button><button class="btn small" data-action="open-saves">Load a save</button>`,
+      'slim',
+    );
+  }
+
+  openBlueprintCode() {
+    if (!this.game.blueprint) {
+      this.toast('Copy an area first (C), then share the code.', 'warn');
+      return;
+    }
+    this.openModal('blueprint');
+  }
+
+  blueprintModal() {
+    const bp = this.game.blueprint;
+    const code = this.game.blueprintCode();
+    const body = `<p class="manual-note">A layout code carries the copied area, not the colony. Paste one and press Use pasted code to arm paste mode, then click anywhere it fits.</p>
+      <p class="section-label">${bp.w}×${bp.h} · ${bp.pipes.length} pipes · ${bp.buildings.length} structures</p>
+      <textarea id="bp-code" class="code-box" spellcheck="false" aria-label="Layout code">${escapeHtml(code)}</textarea>
+      <div class="row" style="gap:8px;margin-top:10px">
+        <button class="btn small" data-action="copy-bp-code">Copy code</button>
+        <button class="btn small primary" data-action="import-bp-code">Use pasted code</button>
+      </div>`;
+    return this.shell('blueprint', 'Exchange', 'Layout code', body, `<button class="btn" data-close>Close</button>`);
   }
 
   async renderSaves() {
@@ -911,6 +1117,32 @@ export class UI {
       const trait = document.getElementById('trait-select')?.value || 'balanced';
       this.closeModal();
       this.game.newGame(seed, trait);
+      return;
+    }
+    if (a === 'copy-bp-code') {
+      const code = this.game.blueprintCode();
+      if (code) this.copyText(code, 'Layout code copied.');
+      return;
+    }
+    if (a === 'import-bp-code') {
+      const box = this.el.modals.querySelector('#bp-code');
+      const r = this.game.applyBlueprintCode(box ? box.value : '');
+      if (!r.ok) this.toast(r.reason || 'That code could not be read.', 'warn');
+      else this.closeModal();
+      return;
+    }
+    if (a === 'copy-summary') {
+      this.copyText(this.game.runSummary(), 'Run summary copied.');
+      return;
+    }
+    if (a === 'retry-seed') {
+      this.closeModal();
+      this.game.retrySeed();
+      return;
+    }
+    if (a === 'new-daily') {
+      this.closeModal();
+      this.game.startDaily();
       return;
     }
     if (a === 'save-slot') {

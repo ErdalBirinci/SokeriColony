@@ -2,6 +2,7 @@
 import { newStateFromSeed, serialize, deserialize, placeBuilding, addPipe, canPlace, tileAt, recomputeDerived } from '../game/js/core/state.js';
 import { simulate, step } from '../game/js/core/sim.js';
 import { TILE, STRUCTURES, TECHS } from '../game/js/core/content.js';
+import { rotateBlueprint, mirrorBlueprint, encodeBlueprint, decodeBlueprint } from '../game/js/core/blueprint.js';
 
 let failures = 0;
 function check(name, cond, detail = '') {
@@ -127,6 +128,65 @@ check('starvation stays finite', (simulate(g, 2400), finite(g)));
 console.log('\n[9] tech tree + structures data sanity');
 check('all unlock targets exist', (await import('../game/js/core/content.js')).TECHS.every((t) => (t.unlocks || []).every((u) => STRUCTURES.some((s) => s.id === u))));
 check('structure ids unique', new Set(STRUCTURES.map((s) => s.id)).size === STRUCTURES.length);
+
+console.log('\n[10] blueprints: rotate, mirror and share codes');
+const bp = {
+  w: 3,
+  h: 2,
+  pipes: [{ dx: 0, dy: 0, conduit: false }, { dx: 2, dy: 1, conduit: true }],
+  buildings: [{ id: 'mitochondrion', dx: 1, dy: 0 }],
+};
+const rotated = rotateBlueprint(bp, 1);
+check('rotation swaps dimensions', rotated.w === 2 && rotated.h === 3);
+check('rotation keeps every piece', rotated.pipes.length === 2 && rotated.buildings.length === 1);
+check('rotation maps the corner', rotated.pipes[0].dx === 1 && rotated.pipes[0].dy === 0);
+const back = rotateBlueprint(rotated, -1);
+check('counter-rotation restores layout', JSON.stringify(back.pipes) === JSON.stringify(bp.pipes));
+const mirrored = mirrorBlueprint(bp);
+check('mirror flips x', mirrored.pipes[1].dx === 0 && mirrored.buildings[0].dx === 1);
+const shareCode = encodeBlueprint(bp);
+const decoded = decodeBlueprint(shareCode);
+check('share code round-trips', JSON.stringify(decoded) === JSON.stringify(bp));
+let badCode = false;
+try {
+  decodeBlueprint('SCB1.not-base64');
+} catch {
+  badCode = true;
+}
+check('bad share code is rejected', badCode);
+
+console.log('\n[11] spatial crises: clots seal pipes, fibrosis scars tiles, blooms pool lactate');
+const h1 = newStateFromSeed(777);
+simulate(h1, 50);
+const clot = { kind: 'clot', name: 'Test Clot', startTick: h1.tick + 1, endTick: h1.tick + 120, severity: 1, warned: true, began: false, ended: false, era: 0 };
+h1.crises.push(clot);
+step(h1);
+const blockedKeys = Object.keys(h1.blockedPipes);
+check('clot seals pipe segments', blockedKeys.length > 0, `blocked=${blockedKeys.length}`);
+const blockedIndex = Number(blockedKeys[0]);
+const held = h1.pipes[blockedIndex].glucose;
+step(h1);
+check('sealed segment does not exchange', Math.abs(h1.pipes[blockedIndex].glucose - held) < 1e-6);
+clot.endTick = h1.tick + 1;
+step(h1);
+step(h1);
+check('clot clears when the crisis ends', Object.keys(h1.blockedPipes).length === 0);
+
+const h2 = newStateFromSeed(778);
+simulate(h2, 50);
+const scarsBefore = Array.from(h2.map.tiles).filter((t) => t === TILE.CALCIFIED).length;
+h2.crises.push({ kind: 'fibrosis', name: 'Test Scar', startTick: h2.tick + 1, endTick: h2.tick + 80, severity: 1, warned: true, began: false, ended: false, era: 0 });
+step(h2);
+const scarsAfter = Array.from(h2.map.tiles).filter((t) => t === TILE.CALCIFIED).length;
+check('fibrosis calcifies a buildable tile', scarsAfter > scarsBefore, `${scarsBefore} -> ${scarsAfter}`);
+
+const h3 = newStateFromSeed(779);
+simulate(h3, 50);
+h3.crises.push({ kind: 'infection', name: 'Test Bloom', startTick: h3.tick + 1, endTick: h3.tick + 400, severity: 1, warned: true, began: false, ended: false, era: 0 });
+step(h3);
+check('pathogen bloom marks local flood cells', Object.keys(h3.floodCells).length > 0);
+simulate(h3, 60);
+check('run history is sampled', Array.isArray(h3.history) && h3.history.length > 0, `samples=${h3.history?.length || 0}`);
 
 console.log(failures === 0 ? '\nPASS — core simulation is deterministic and stable.' : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

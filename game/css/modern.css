@@ -897,6 +897,24 @@ a:focus-visible, [tabindex]:focus-visible, .build-item:focus-visible, .foot-btn:
   filter: drop-shadow(0 0 3px rgba(6, 26, 24, 0.9)) drop-shadow(0 0 10px rgba(124, 242, 216, 0.95));
   clip-path: none;
 }
+
+/* The pipe run a lesson wants laid before its structure can work. */
+.tour-path {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.tour-path i {
+  position: absolute;
+  display: block;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 50' preserveAspectRatio='none'%3E%3Cpath d='M50 7 L92 25 L50 43 L8 25 Z' fill='rgba(124,242,216,0.14)' stroke='%23bbffee' stroke-width='4' stroke-dasharray='11 9'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 2px rgba(6, 26, 24, 0.9)) drop-shadow(0 0 8px rgba(124, 242, 216, 0.6));
+  animation: tour-pulse 1.7s ease-in-out infinite;
+}
+.reduce-motion .tour-path i { animation: none; opacity: 0.9; }
 .tour-ring.tile { animation: tour-tile-pulse 1.6s ease-in-out infinite; }
 @keyframes tour-tile-pulse {
   0%, 100% { transform: scale(1); }

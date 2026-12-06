@@ -85,7 +85,7 @@ export const TUTORIAL_STEPS = [
     body:
       'A Glucose Pump anchors to a capillary tile and pulls glucose into your network. One pump is enough for the starting colony, but not once you add generators.',
     why: 'Intake is the top of the whole chain. If glucose stops arriving, everything below it stops too.',
-    task: 'Build a second Glucose Pump on a capillary tile — the ring marks one.',
+    task: 'Build a second Glucose Pump on the capillary the ring marks. If it is not on your circulation yet, lay the dashed pipe run first.',
     target: '#build-list',
     tile: 'capillary',
     action: 'build:glucose_pump',

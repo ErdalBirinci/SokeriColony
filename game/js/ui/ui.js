@@ -79,6 +79,7 @@ export class UI {
       boot: document.getElementById('boot'),
       tour: document.getElementById('tour'),
       tourRing: document.getElementById('tour-ring'),
+      tourPath: document.getElementById('tour-path'),
       bpCopy: document.getElementById('btn-bp-copy'),
       bpPaste: document.getElementById('btn-bp-paste'),
       bpInfo: document.getElementById('bp-info'),
@@ -434,11 +435,17 @@ export class UI {
     if (!step) return;
     const act = parseAction(step.action);
     if (act && act.kind === 'build') {
-      this.cat = act.def.cat;
-      for (const tab of this.el.catTabs.children) tab.classList.toggle('on', tab.dataset.cat === this.cat);
-      this.renderBuildList();
-      this.game.beginBuild(act.id);
-      this.toast(`${act.def.name} armed. Click the map to place it.`, 'info');
+      // A tap tile the circulation cannot reach yet is useless until vessels
+      // arrive, so arm the pipe first and point at the run to lay.
+      const site = step.tile ? this.bestTileFor(step.tile) : null;
+      const laying = !!(site && site.via && site.via.length);
+      this.armBuild(laying ? 'pipe' : act.id);
+      this.toast(
+        laying
+          ? `Vessel Pipe armed. Lay the dashed run to the ringed tile, then build the ${act.def.name}.`
+          : `${act.def.name} armed. Click the map to place it.`,
+        'info',
+      );
       this.highlightForStep(step);
       return;
     }
@@ -450,13 +457,23 @@ export class UI {
     this.highlightForStep(step);
   }
 
+  /** Select a structure in the catalogue and arm it for placement. */
+  armBuild(id) {
+    const def = STRUCTURE[id];
+    if (!def) return;
+    this.cat = def.cat;
+    for (const tab of this.el.catTabs.children) tab.classList.toggle('on', tab.dataset.cat === this.cat);
+    this.renderBuildList();
+    this.game.beginBuild(id);
+  }
+
   /** Point at a map cell when the lesson names one, otherwise at the HUD. */
   highlightForStep(step) {
     if (!step) return;
     if (step.tile) {
-      const tile = this.bestTileFor(step.tile);
-      if (tile) {
-        this.highlightTile(tile);
+      const site = this.bestTileFor(step.tile);
+      if (site) {
+        this.highlightTile(site);
         return;
       }
     }
@@ -464,8 +481,108 @@ export class UI {
   }
 
   /**
-   * The nearest free tile of a kind, preferring one the circulation already
-   * touches so the structure works the moment it lands.
+   * The pipe component the colony actually runs on: the largest connected run.
+   * A stray island of pipe is not circulation, and a tap on it does nothing.
+   */
+  mainNetwork(state) {
+    const W = state.map.w;
+    const H = state.map.h;
+    const cells = Object.keys(state.pipes).map(Number);
+    const comp = new Int32Array(W * H).fill(-1);
+    const queue = new Int32Array(cells.length || 1);
+    let count = 0;
+    let main = -1;
+    let size = 0;
+    for (const start of cells) {
+      if (comp[start] !== -1) continue;
+      const id = count++;
+      let head = 0;
+      let tail = 0;
+      let here = 0;
+      queue[tail++] = start;
+      comp[start] = id;
+      while (head < tail) {
+        const i = queue[head++];
+        here++;
+        const x = i % W;
+        const y = (i - x) / W;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const n = ny * W + nx;
+          if (state.pipes[n] !== undefined && comp[n] === -1) {
+            comp[n] = id;
+            queue[tail++] = n;
+          }
+        }
+      }
+      if (here > size) {
+        size = here;
+        main = id;
+      }
+    }
+    return { comp, main, size };
+  }
+
+  /**
+   * How many new segments separate each reachable tile from the circulation:
+   * `dist` is the run still to lay, `prev` walks back to a live pipe. A tile
+   * stays at -1 when no pipe can get there (airway, scar, structure in the way,
+   * or a tap tile the structure itself will occupy).
+   */
+  pipeReach(state, net, occupied, avoidTile) {
+    const W = state.map.w;
+    const H = state.map.h;
+    const dist = new Int32Array(W * H).fill(-1);
+    const prev = new Int32Array(W * H).fill(-1);
+    const queue = new Int32Array(W * H);
+    let head = 0;
+    let tail = 0;
+    if (net.size) {
+      for (const i of Object.keys(state.pipes).map(Number)) {
+        if (net.comp[i] !== net.main) continue;
+        dist[i] = 0;
+        queue[tail++] = i;
+      }
+    }
+    while (head < tail) {
+      const i = queue[head++];
+      const x = i % W;
+      const y = (i - x) / W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const n = ny * W + nx;
+        if (dist[n] !== -1 || state.pipes[n] !== undefined || occupied.has(n)) continue;
+        const t = state.map.tiles[n];
+        if (t === TILE.AIRWAY || t === TILE.CALCIFIED || t === avoidTile) continue;
+        dist[n] = dist[i] + 1;
+        prev[n] = i;
+        queue[tail++] = n;
+      }
+    }
+    return { dist, prev };
+  }
+
+  /** The new segments from the network out to `cell`, in laying order. */
+  pipeRun(W, dist, prev, cell) {
+    const out = [];
+    let i = cell;
+    while (i !== -1 && dist[i] > 0) {
+      const x = i % W;
+      out.push({ x, y: (i - x) / W });
+      i = prev[i];
+    }
+    return out.reverse();
+  }
+
+  /**
+   * The best free tile of a kind for the lesson's structure, preferring one the
+   * live circulation already reaches so the structure works the moment it
+   * lands. Otherwise it picks the tile a short pipe run would reach and returns
+   * that run, so the player is shown where to extend instead of guessing.
    */
   bestTileFor(kind) {
     const s = this.game.state;
@@ -475,26 +592,57 @@ export class UI {
     const want = { capillary: TILE.CAPILLARY, airway: TILE.AIRWAY, vessel: TILE.VESSEL }[kind];
     if (want === undefined) return null;
     const W = s.map.w;
+    const H = s.map.h;
+    const occupied = new Set();
+    for (const b of s.buildings) {
+      const d = STRUCTURE[b.id] || { w: 1, h: 1 };
+      for (let y = b.y; y < b.y + (d.h || 1); y++) {
+        for (let x = b.x; x < b.x + (d.w || 1); x++) occupied.add(y * W + x);
+      }
+    }
+    const net = this.mainNetwork(s);
+    const { dist, prev } = this.pipeReach(s, net, occupied, want);
     let best = null;
+    let bestRun = Infinity;
     let bestScore = Infinity;
-    for (let y = 0; y < s.map.h; y++) {
+    for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        if (s.map.tiles[y * W + x] !== want) continue;
-        if (s.pipes[y * W + x]) continue;
-        if (s.buildings.some((b) => x >= b.x && x < b.x + (b.w || 1) && y >= b.y && y < b.y + (b.h || 1))) continue;
-        let touches = 0;
+        const i = y * W + x;
+        if (s.map.tiles[i] !== want) continue;
+        if (s.pipes[i] !== undefined || occupied.has(i)) continue;
+        // Reach through a touching pipe, or through the shortest run of new
+        // segments from a neighbouring tile. `run` stays Infinity when neither
+        // connects, and such a tile is never marked.
+        let run = Infinity;
+        let from = -1;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nx = x + dx;
           const ny = y + dy;
-          if (nx >= 0 && ny >= 0 && nx < W && ny < s.map.h && s.pipes[ny * W + nx]) touches++; } // prettier-ignore
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const n = ny * W + nx;
+          if (s.pipes[n] !== undefined) {
+            if (net.size && net.comp[n] === net.main) {
+              run = 0;
+              from = n;
+              break;
+            }
+            continue;
+          }
+          if (dist[n] !== -1 && dist[n] + 1 < run) {
+            run = dist[n] + 1;
+            from = n;
+          }
+        }
+        if (run === Infinity || run > bestRun) continue;
         // Cam is measured from the canvas centre, so an offset of zero is
         // the middle of the screen the player is looking at.
         const px = (x - y) * 32 * cam.zoom + cam.x;
         const py = (x + y) * 16 * cam.zoom + cam.y;
-        const score = Math.hypot(px, py) - touches * 500;
-        if (score < bestScore) {
+        const score = Math.hypot(px, py);
+        if (run < bestRun || score < bestScore) {
+          bestRun = run;
           bestScore = score;
-          best = { x, y };
+          best = { x, y, via: run > 0 ? this.pipeRun(W, dist, prev, from) : [] };
         }
       }
     }
@@ -523,19 +671,23 @@ export class UI {
     };
   }
 
-  highlightTile(tile) {
+  highlightTile(site) {
     const ring = this.el.tourRing;
-    if (!tile || !ring) return;
-    const rect = this.tileScreenRect(tile.x, tile.y);
+    if (!site || !ring) return;
+    const via = Array.isArray(site.via) ? site.via : [];
+    const rect = this.tileScreenRect(site.x, site.y);
     if (!rect) return;
     const pad = 70;
     if (rect.left < pad || rect.top < 150 || rect.left + rect.width > window.innerWidth - pad || rect.top + rect.height > window.innerHeight - 110) {
+      // Frame the middle of the run, so the tap tile and the pipes that have to
+      // reach it are both on screen.
       const cam = this.game.renderer.cam;
-      const p = project(tile.x + 0.5, tile.y + 0.5);
+      const far = via.length ? via[0] : site;
+      const p = project((site.x + far.x) / 2 + 0.5, (site.y + far.y) / 2 + 0.5);
       cam.x = -p.x * cam.zoom;
       cam.y = -p.y * cam.zoom;
     }
-    this.mapHighlight = { x: tile.x, y: tile.y };
+    this.mapHighlight = { x: site.x, y: site.y, via };
     ring.classList.add('tile');
     this.positionMapRing();
     clearTimeout(this.highlightTimer);
@@ -547,6 +699,7 @@ export class UI {
     const mh = this.mapHighlight;
     const ring = this.el.tourRing;
     if (!mh || !ring) return;
+    this.positionMapPath();
     const r = this.tileScreenRect(mh.x, mh.y);
     if (!r) return;
     ring.style.left = `${r.left}px`;
@@ -554,6 +707,34 @@ export class UI {
     ring.style.width = `${r.width}px`;
     ring.style.height = `${r.height}px`;
     ring.hidden = false;
+  }
+
+  /** Dashed cells over the pipe run the lesson wants laid before it is built. */
+  positionMapPath() {
+    const layer = this.el.tourPath;
+    const mh = this.mapHighlight;
+    if (!layer) return;
+    const via = (mh && mh.via) || [];
+    if (!via.length) {
+      layer.hidden = true;
+      return;
+    }
+    while (layer.children.length > via.length) layer.lastElementChild.remove();
+    while (layer.children.length < via.length) layer.appendChild(document.createElement('i'));
+    layer.hidden = false;
+    for (let k = 0; k < via.length; k++) {
+      const r = this.tileScreenRect(via[k].x, via[k].y);
+      const cell = layer.children[k];
+      if (!r) {
+        cell.style.display = 'none';
+        continue;
+      }
+      cell.style.display = '';
+      cell.style.left = `${r.left}px`;
+      cell.style.top = `${r.top}px`;
+      cell.style.width = `${r.width}px`;
+      cell.style.height = `${r.height}px`;
+    }
   }
 
   syncMapHighlight() {
@@ -590,6 +771,10 @@ export class UI {
     if (this.el && this.el.tourRing) {
       this.el.tourRing.hidden = true;
       this.el.tourRing.classList.remove('tile');
+    }
+    if (this.el && this.el.tourPath) {
+      this.el.tourPath.hidden = true;
+      this.el.tourPath.replaceChildren();
     }
     document.querySelectorAll('.tour-lit').forEach((n) => n.classList.remove('tour-lit'));
     clearTimeout(this.highlightTimer);

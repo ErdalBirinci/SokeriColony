@@ -8,9 +8,13 @@ the world should look. Change a kit by changing this file first.
 
 ## Style formula
 
-> Biological machinery rendered as a dark industrial diorama: matte graphite
-> housings, thin luminous seams, and one saturated accent per district. Toy-like
-> proportions, serious materials.
+> Biological machinery rendered as a pastel-lit microscopic diorama: matte slate
+> housings tinted by one soft district accent each, a warm lavender tissue floor,
+> and rounded, toy-like masses. Modern and friendly, never neon.
+>
+> The floor is one continuous organic surface. There is no checkerboard and no
+> drawn tile lattice; the grid is implied by a single soft pip per cell and only
+> becomes explicit as the hover and build-footprint highlight.
 
 Two rules keep it coherent:
 
@@ -24,28 +28,36 @@ Two rules keep it coherent:
 
 | Role | Hex | Use |
 | --- | --- | --- |
-| Housing | `#2b333d` | Default body; graphite with a blue bias |
-| Housing shadow | `#1a2028` | Lower third of facades, underside plates |
-| Roof | `#3d4650` | Recessed top faces, rendered darker than walls |
-| Seam | `#121820` | Thin panel lines, every third of a facade |
-| Accent — bloodstream | `#5eead4` | Glucose, pipes, logistics glow |
+| Housing | `#3a3448` | Default body; slate with a violet bias, four parts accent |
+| Housing shadow | `#211d2e` | Lower third of facades, underside plates |
+| Roof | `#463f5b` | Light lid faces, so every silhouette has a soft top edge |
+| Seam | `#6d6590` | Panel lines every third of a facade, plus a bevel on each corner |
+| Floor — tissue | `#6b5f86` | Warm lavender ground, mottled, no tile borders |
+| Floor — vessel | `#8a4a5c` | Pulsing blood channel |
+| Floor — airway | `#3f7a8c` | Cool alveolar patch with a soft radial glow |
+| Floor — capillary | `#7d6a68` | Warm intake patch |
+| Floor — calcified | `#6d6f7a` | Grey scar with hairline cracks |
+| Accent — bloodstream | `#7cf2d8` | Glucose, pipes, logistics glow, UI accent |
 | Accent — brain | `#a78bfa` | Command, signal, memory |
-| Accent — liver | `#f5c26b` | Storage, conversion |
-| Accent — muscle | `#fb7185` | Defence, exertion |
-| Hostile | `#b5455e` | Crises, blocked routes, stalled work |
+| Accent — liver | `#ffd29b` | Storage, conversion |
+| Accent — muscle | `#ff9ec4` | Defence, exertion |
+| Hostile | `#ff8fa3` | Crises, blocked routes, stalled work |
 
-Warm accents (`#f5c26b`) and cool accents (`#5eead4`) never share a single kit;
-a building belongs to one district accent plus neutral graphite.
+Warm accents (`#ffd29b`) and cool accents (`#7cf2d8`) never share a single kit;
+a building belongs to one district accent plus neutral slate. The interface uses
+the same mint accent on a warm plum glass ground, so HUD and world read as one
+material system.
 
 ## Materials
 
 | Material | Albedo | Behaviour |
 | --- | --- | --- |
 | Housing | `#2b333d` | Matte, flat shading, no specular |
-| Glazing | `#12202b` | Near-black pane; only a single highlight strip reads |
+| Glazing | `#17323c` | Cool pane with a sky gradient, never a black hole |
 | Emissive core | Accent | Feeds bloom at luminance > 0.85; never larger than 15 % of the kit |
-| Pipe casing | Graphite + 12 % accent | Cylinder, 0.15 radius, carries the accent core at 0.4 radius |
-| Ground | Region tint | Faceted tiles, flat shaded, seams read as the grid |
+| Pipe casing | Slate + 34 % accent | Cylinder, 0.15 radius, carries the accent core at 0.4 radius |
+| Ground | Region + tile tint | Continuous surface; large slow tone drift only |
+| Frame | 4× MSAA | The scene resolves into the post chain, so no edge stair-steps |
 
 ## Shape language
 

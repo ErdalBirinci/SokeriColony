@@ -15,16 +15,16 @@ import { buildStructureDetail } from './structures.js';
 const ZK = 32; // height pixels per tile, used for world-space shadow maths
 
 const C = {
-  bgTop: [0.020, 0.030, 0.044],
-  bgBottom: [0.004, 0.006, 0.010],
-  tissue: [0.042, 0.052, 0.068],
-  tissueAlt: [0.052, 0.062, 0.080],
-  vessel: [0.098, 0.032, 0.046],
-  capillary: [0.088, 0.056, 0.068],
-  airway: [0.028, 0.062, 0.090],
-  calcified: [0.060, 0.068, 0.082],
-  graphite: [0.032, 0.040, 0.054],
-  steel: [0.085, 0.104, 0.132],
+  bgTop: [0.055, 0.045, 0.080],
+  bgBottom: [0.012, 0.010, 0.020],
+  tissue: [0.208, 0.176, 0.238],
+  tissueAlt: [0.224, 0.190, 0.252],
+  vessel: [0.258, 0.132, 0.170],
+  capillary: [0.262, 0.196, 0.196],
+  airway: [0.150, 0.222, 0.264],
+  calcified: [0.206, 0.210, 0.228],
+  graphite: [0.100, 0.092, 0.136],
+  steel: [0.200, 0.205, 0.262],
 };
 
 // Physical heights in renderer units (32 = one tile). Buildings need real
@@ -247,9 +247,25 @@ in vec2 vUV;
 in vec4 vData;
 uniform sampler2D uShadow;
 uniform mat4 uLightVP;
+uniform vec2 uMapSize;
 uniform float uTime;
 uniform float uContrast;
 out vec4 outColor;
+
+float hash2(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+float valueNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash2(i);
+  float b = hash2(i + vec2(1.0, 0.0));
+  float c = hash2(i + vec2(0.0, 1.0));
+  float d = hash2(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 
 float shadowAt(vec3 w) {
   vec3 sc = (uLightVP * vec4(w, 1.0)).xyz * 0.5 + 0.5;
@@ -271,41 +287,50 @@ void main() {
   float ao = vData.z;
   float checker = vData.w;
 
-  vec3 col = mix(vec3(0.036, 0.046, 0.060), vec3(0.050, 0.060, 0.078), checker);
-  if (type > 0.5 && type < 1.5) col = vec3(0.096, 0.030, 0.044);
-  else if (type > 1.5 && type < 2.5) col = vec3(0.086, 0.056, 0.068);
-  else if (type > 2.5 && type < 3.5) col = vec3(0.026, 0.058, 0.086);
-  else if (type > 3.5) col = vec3(0.058, 0.066, 0.080);
+  // Soft pastel tissue: one continuous organic surface, no checkerboard.
+  vec3 base = vec3(0.248, 0.210, 0.280);
+  if (type > 0.5 && type < 1.5) base = vec3(0.292, 0.150, 0.192);
+  else if (type > 1.5 && type < 2.5) base = vec3(0.298, 0.222, 0.222);
+  else if (type > 2.5 && type < 3.5) base = vec3(0.172, 0.252, 0.300);
+  else if (type > 3.5) base = vec3(0.234, 0.238, 0.260);
 
   vec3 tint = vec3(0.0);
-  if (region > 0.5 && region < 1.5) tint = vec3(0.10, 0.09, 0.18);
-  else if (region > 1.5 && region < 2.5) tint = vec3(0.16, 0.11, 0.05);
-  else if (region > 2.5) tint = vec3(0.15, 0.07, 0.08);
-  col += tint * 0.46;
+  if (region > 0.5 && region < 1.5) tint = vec3(0.212, 0.176, 0.322);
+  else if (region > 1.5 && region < 2.5) tint = vec3(0.300, 0.222, 0.156);
+  else if (region > 2.5) tint = vec3(0.300, 0.170, 0.190);
+  base = mix(base, tint, region > 0.5 ? 0.30 : 0.0);
 
-  // Hairline seams keep the grid readable without a texture.
-  float edge = min(min(vUV.x, 1.0 - vUV.x), min(vUV.y, 1.0 - vUV.y));
-  float line = smoothstep(0.028, 0.0, edge);
-  col += vec3(0.10, 0.15, 0.19) * line * 0.26;
+  // Only a slow tone drift: fine noise reads as grid lines at this zoom.
+  base *= 0.94 + valueNoise(vWorld.xy * 0.55) * 0.12;
+
+  vec2 q = vUV - 0.5;
+  vec3 col = base;
+
+  // One soft pip per cell: a graph-paper dot instead of a diamond lattice.
+  float pip = smoothstep(0.050, 0.006, length(q));
+  col += vec3(0.20, 0.24, 0.30) * pip * 0.34;
 
   vec2 cell = vec2(vWorld.x, vWorld.y);
   if (type > 0.5 && type < 1.5) {
     float pulse = 0.55 + 0.45 * sin(uTime * 2.1 + cell.x * 1.3 + cell.y * 0.7);
-    float band = exp(-pow((vUV.y - 0.5) * 7.0, 2.0));
-    col += vec3(0.55, 0.10, 0.18) * band * pulse * 0.55;
+    float band = exp(-pow((vUV.y - 0.5) * 5.2, 2.0));
+    col += vec3(0.52, 0.10, 0.18) * band * pulse * 0.42;
   } else if (type > 2.5 && type < 3.5) {
-    float glow = exp(-pow(length(vUV - 0.5) * 3.4, 2.0));
-    col += vec3(0.10, 0.42, 0.58) * glow * (0.35 + 0.2 * sin(uTime * 1.4 + cell.y));
+    float glow = exp(-pow(length(q) * 3.2, 2.0));
+    col += vec3(0.10, 0.40, 0.50) * glow * (0.34 + 0.16 * sin(uTime * 1.4 + cell.y));
   } else if (type > 3.5) {
     float crack = smoothstep(0.02, 0.0, abs(fract(vUV.x * 2.0 + vUV.y * 1.3) - 0.5));
-    col += vec3(0.16, 0.19, 0.22) * crack * 0.5;
+    col += vec3(0.14, 0.15, 0.18) * crack * 0.42;
   }
 
   float shadow = shadowAt(vWorld);
-  col *= mix(0.26, 1.0, shadow);
-  col *= mix(0.55, 1.0, clamp(ao, 0.0, 1.0));
-  if (uContrast > 0.5) col = pow(col, vec3(1.1)) * 1.18;
-  outColor = vec4(col, 1.0);
+  col *= mix(0.38, 1.0, shadow);
+  col *= mix(0.74, 1.0, clamp(ao, 0.0, 1.0));
+  if (uContrast > 0.5) col = pow(col, vec3(1.05)) * 1.1;
+
+  // The host floor dissolves into the dark instead of ending on a hard edge.
+  float dEdge = min(min(vWorld.x, uMapSize.x - vWorld.x), min(vWorld.y, uMapSize.y - vWorld.y));
+  outColor = vec4(col, smoothstep(-0.2, 1.9, dEdge));
 }`;
 
 const MESH_VS = `#version 300 es
@@ -381,20 +406,23 @@ void main() {
   }
   vec3 n = normalize(vNormal);
   float diff = max(dot(n, uLight), 0.0);
-  float hemi = 0.34 + 0.14 * n.z;
+  float hemi = 0.30 + 0.12 * n.z;
   float spec = 0.0;
   if (vMat > 0.5) {
     vec3 h = normalize(uLight + vec3(0.0, 0.0, 1.0));
     spec = pow(max(dot(n, h), 0.0), vMat > 1.5 ? 110.0 : 40.0) * (vMat > 1.5 ? 1.5 : 0.32);
   }
-  float rim = pow(1.0 - abs(n.z), 3.0) * 0.05;
-  vec3 col = vColor * (hemi + diff * 1.08);
-  // Glass is a dark tinted pane that only answers with a highlight.
-  if (vMat > 2.0) col = vec3(0.018, 0.032, 0.044);
-  // Roofs are recessed metal: darker than the walls, never a pale plate.
-  if (n.z > 0.5) col = vColor * 0.42 + vec3(0.004, 0.006, 0.008);
+  float rim = pow(1.0 - abs(n.z), 3.0) * 0.10;
+  vec3 col = vColor * (hemi + diff * 1.02);
+  // Glass is a cool pane with a sky gradient, never a black hole.
+  if (vMat > 2.0) col = vec3(0.052, 0.108, 0.132) + vec3(0.030, 0.052, 0.062) * smoothstep(0.2, 0.9, vHeight);
+  // Roofs read as a lighter lid so the silhouette stays toy-like and readable.
+  if (n.z > 0.5) col = vColor * 0.62 + vec3(0.008, 0.008, 0.014);
   if (abs(n.z) < 0.5) {
-    col *= mix(0.62, 1.0, smoothstep(0.0, 0.55, vHeight));
+    col *= mix(0.74, 1.0, smoothstep(0.0, 0.55, vHeight));
+    // Rounded-looking edges: a soft bevel highlight on every vertical corner.
+    float bevel = smoothstep(0.10, 0.0, min(min(vLocal.x, 1.0 - vLocal.x), min(vLocal.y, 1.0 - vLocal.y)));
+    col += vec3(0.055, 0.070, 0.090) * bevel;
     // Panel seams: thin dark lines every third of the facade.
     float g = fract(vLocal.z * 3.0 + 0.02);
     float seam = 1.0 - smoothstep(0.0, 0.03, min(g, 1.0 - g));
@@ -402,9 +430,9 @@ void main() {
     // A lit service band and a bright top cap give the facade a second read
     // at gameplay distance without adding geometry.
     float band = 1.0 - smoothstep(0.0, 0.022, abs(vHeight - 0.56));
-    col += vColor * band * 0.4 + vec3(0.03, 0.06, 0.075) * band;
+    col += vColor * band * 0.45 + vec3(0.014, 0.030, 0.038) * band;
     float cap = smoothstep(0.055, 0.0, vHeight - 0.945);
-    col += vColor * cap * 0.35;
+    col += vColor * cap * 0.28;
   }
   col += spec * vec3(0.82, 0.94, 1.0);
   col += vEmissive * 0.45 * (0.9 + 0.1 * sin(uTime * 2.0 + vSeed * 6.283));
@@ -532,11 +560,11 @@ void main() {
   vec2 d = uv - 0.5;
   float r2 = dot(d, d);
 
-  vec3 bg = mix(vec3(0.003, 0.005, 0.009), vec3(0.020, 0.032, 0.046), pow(1.0 - uv.y, 1.6));
-  bg += vec3(0.014, 0.030, 0.040) * exp(-r2 * 7.0);
+  vec3 bg = mix(vec3(0.012, 0.010, 0.020), vec3(0.055, 0.045, 0.080), pow(1.0 - uv.y, 1.5));
+  bg += vec3(0.050, 0.030, 0.070) * exp(-r2 * 5.0);
 
-  float ca = 0.0011 + uStress * 0.0035;
-  vec2 off = d * ca * 4.0;
+  float ca = 0.00035 + uStress * 0.0022;
+  vec2 off = d * ca * 3.0;
   vec3 scene;
   scene.r = texture(uScene, uv + off).r;
   scene.g = texture(uScene, uv).g;
@@ -550,20 +578,20 @@ void main() {
   }
 
   col += texture(uBloom, uv).rgb * uBloomStrength;
-  // Exposure before the shoulder so graphite housings keep their shape.
-  col *= 1.9;
-  col = col / (1.0 + col * 0.26);
+  // Gentle shoulder: keep the pastel mids open, protect the bright roofs.
+  col *= 1.95;
+  col = col / (1.0 + col * 0.34);
 
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(l), col, uSat);
+  col = mix(vec3(l), col, uSat * 1.22);
   col *= uTint;
-  col = (col - 0.45) * 1.06 + 0.45;
+  col = (col - 0.40) * 1.04 + 0.40;
 
-  float vig = smoothstep(1.25, 0.32, length(d) * 1.75);
-  col *= mix(1.0, vig, uVignette);
+  float vig = smoothstep(1.30, 0.30, length(d) * 1.62);
+  col *= mix(1.0, vig, uVignette * 0.8);
 
   float grain = fract(sin(dot(uv * uRes + uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  col += grain * 0.012;
+  col += grain * 0.006;
 
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
@@ -574,7 +602,7 @@ export class Renderer3D {
   constructor(canvas) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', {
-      antialias: false,
+      antialias: true,
       alpha: false,
       depth: true,
       stencil: false,
@@ -803,6 +831,35 @@ export class Renderer3D {
     if (this.sceneDepth) gl.deleteRenderbuffer(this.sceneDepth);
     this.sceneDepth = depth;
 
+    // The whole frame is drawn into a multisampled buffer and resolved into
+    // `scene` before bloom, so tile diamonds and roof edges stop stair-stepping.
+    if (this.msaa) {
+      gl.deleteFramebuffer(this.msaa.fbo);
+      gl.deleteRenderbuffer(this.msaa.color);
+      gl.deleteRenderbuffer(this.msaa.depth);
+      this.msaa = null;
+    }
+    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) || 0);
+    if (samples >= 2) {
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      const colorRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, colorRb);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, colorFormat, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colorRb);
+      const depthRb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+        this.msaa = { fbo, color: colorRb, depth: depthRb, w, h };
+      } else {
+        gl.deleteFramebuffer(fbo);
+        gl.deleteRenderbuffer(colorRb);
+        gl.deleteRenderbuffer(depthRb);
+      }
+    }
+
     const bw = Math.max(160, Math.floor(w / 4));
     const bh = Math.max(90, Math.floor(h / 4));
     this.bloomA = target(bw, bh, gl.LINEAR);
@@ -832,8 +889,8 @@ export class Renderer3D {
     this.adaptTimer += frameMs;
     if (this.adaptTimer < 2000) return;
     this.adaptTimer = 0;
-    if (this.adaptAvg > 23 && this.renderScale > 0.6) {
-      this.renderScale = Math.max(0.6, this.renderScale - 0.1);
+    if (this.adaptAvg > 23 && this.renderScale > 0.75) {
+      this.renderScale = Math.max(0.75, this.renderScale - 0.05);
       this.resize();
     } else if (this.adaptAvg < 14 && this.renderScale < 1) {
       this.renderScale = Math.min(1, this.renderScale + 0.1);
@@ -912,9 +969,16 @@ export class Renderer3D {
     for (let y = b.y0; y <= b.y1; y++) {
       for (let x = b.x0; x <= b.x1; x++) {
         const i = y * state.map.w + x;
+        // Zooming out can expose more tiles than the initial scratch buffer.
+        if (this.groundCount >= this.groundData.length / 8) {
+          const bigger = new Float32Array(this.groundData.length * 2);
+          bigger.set(this.groundData);
+          this.groundData = bigger;
+        }
         const d = this.groundData;
         let o = this.groundCount * 8;
         d[o++] = x; d[o++] = y; d[o++] = 0;
+        d[o++] = 0; // padding: iData starts at float 4
         d[o++] = state.map.tiles[i];
         d[o++] = state.map.region[i];
         d[o++] = occ[i];
@@ -948,14 +1012,15 @@ export class Renderer3D {
       const block = state.blockedPipes && state.blockedPipes[i];
       const blocked = !!block && state.tick < block.until;
       const tint = blocked ? [0.58, 0.07, 0.10] : dominant ? pipeTint[dominant] : (conduit ? [0.72, 0.62, 0.98] : [0.92, 0.42, 0.52]);
+      const sleep = dominant ? 1 : 0.35;
       const width = conduit ? 0.21 : 0.15;
       const z0 = 6;
       const z1 = conduit ? 5 : 4;
       const seed = hash(i + 3);
 
       // junction hub
-      this.pushCyl(x + 0.5, y + 0.5, 2.2, 0.24, 0.24, 7, mix3(C.graphite, tint, 0.2), 0.8, tint, 0.12, 0, seed);
-      this.pushMesh(x + 0.5 - 0.06, y + 0.5 - 0.06, 8.6, 0.12, 0.12, 0.5, tint, 2.0, tint, 0.55, 0, seed);
+      this.pushCyl(x + 0.5, y + 0.5, 2.2, 0.24, 0.24, 7, mix3(C.graphite, tint, 0.32), 0.8, tint, 0.10 * sleep, 0, seed);
+      this.pushMesh(x + 0.5 - 0.06, y + 0.5 - 0.06, 8.6, 0.12, 0.12, 0.5, tint, 2.0, tint, 0.35 * sleep, 0, seed);
       const links = [];
       if (x < W - 1 && cellSet.has(i + 1)) links.push([x + 0.5, y + 0.5, 1, 0]);
       if (y < H - 1 && cellSet.has(i + W)) links.push([x + 0.5, y + 0.5, 0, 1]);
@@ -965,10 +1030,10 @@ export class Renderer3D {
         const sy = l[3] ? seg : width;
         const ox = l[2] ? x + 0.5 : x + 0.5 - width / 2;
         const oy = l[3] ? y + 0.5 - width / 2 : y + 0.5;
-        this.pushMesh(ox, oy, z0 - 1.4, sx, sy, 3.4, mix3(C.graphite, tint, 0.12), 0.7, tint, 0.06, 0, seed);
+        this.pushMesh(ox, oy, z0 - 1.4, sx, sy, 3.4, mix3(C.graphite, tint, 0.34), 0.7, tint, 0.05 * sleep, 0, seed);
         const coreX = l[2] ? x + 0.5 : x + 0.5 - width * 0.26;
         const coreY = l[3] ? y + 0.5 - width * 0.26 : y + 0.5;
-        this.pushMesh(coreX, coreY, 6.4, l[2] ? 1 : width * 0.4, l[3] ? 1 : width * 0.4, 0.4, tint, 2.0, tint, 1.0, 0, seed);
+        this.pushMesh(coreX, coreY, 6.4, l[2] ? 1 : width * 0.4, l[3] ? 1 : width * 0.4, 0.4, tint, 2.0, tint, 0.55 * sleep, 0, seed);
       }
     }
 
@@ -1072,10 +1137,10 @@ export class Renderer3D {
     const by = bd.y + inset;
     const bw = def.w - inset * 2;
     const bh = Math.max(0.3, def.h - inset * 2);
-    const bodyCol = mix3(C.graphite, tint, 0.28);
-    const frame = mix3(C.graphite, tint, 0.5);
+    const bodyCol = mix3(C.graphite, tint, 0.46);
+    const frame = mix3(C.graphite, tint, 0.64);
     const glassCol = [0.05, 0.078, 0.098];
-    const capCol = mix3(C.graphite, tint, 0.16);
+    const capCol = mix3(C.graphite, tint, 0.30);
     const lit = mix3(glow, [1, 1, 1], 0.12);
 
     const part = (x, y, z, sx, sy, sz, col, mat, em, inten, rot) => {
@@ -1085,10 +1150,10 @@ export class Renderer3D {
       this.pushCyl(x, y, z, sx, sy, sz, col, mat, em, inten, 0, seed);
     };
 
-    // Foundation: dark plate with a lit front edge.
-    part(bd.x - 0.04, bd.y - 0.04, 0, def.w + 0.08, def.h + 0.08, 2.2, [0.020, 0.026, 0.034], 0, glow, 0.04, 0);
-    part(bd.x - 0.04, bd.y + def.h + 0.02, 0.6, def.w + 0.08, 0.04, 0.9, frame, 1.2, glow, 0.45 * e, 0);
-    part(bd.x + def.w + 0.02, bd.y - 0.04, 0.6, 0.04, def.h + 0.08, 0.9, frame, 1.2, glow, 0.45 * e, 0);
+    // Foundation: a soft pad that blends into the tissue, not a black square.
+    part(bd.x - 0.04, bd.y - 0.04, 0, def.w + 0.08, def.h + 0.08, 1.7, mix3(C.graphite, tint, 0.12), 0, glow, 0.04, 0);
+    part(bd.x - 0.04, bd.y + def.h + 0.02, 0.6, def.w + 0.08, 0.04, 0.9, mix3(C.graphite, tint, 0.34), 0.9, glow, 0.10 * e, 0);
+    part(bd.x + def.w + 0.02, bd.y - 0.04, 0.6, 0.04, def.h + 0.08, 0.9, mix3(C.graphite, tint, 0.34), 0.9, glow, 0.10 * e, 0);
 
     // Each structure has its own detail kit. The shared plinth above and the
     // service edge keep the skyline consistent without repeating silhouettes.
@@ -1174,8 +1239,9 @@ export class Renderer3D {
 
   passScene(state, ui) {
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.fbo);
-    gl.viewport(0, 0, this.scene.w, this.scene.h);
+    const sceneTarget = this.msaa || this.scene;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget.fbo);
+    gl.viewport(0, 0, sceneTarget.w, sceneTarget.h);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -1189,6 +1255,7 @@ export class Renderer3D {
     gl.uniform2f(gp.u.uRes, this.w, this.h);
     gl.uniform2f(gp.u.uCam, this.cam.x, this.cam.y);
     gl.uniform1f(gp.u.uZoom, this.cam.zoom);
+    gl.uniform2f(gp.u.uMapSize, state.map.w, state.map.h);
     gl.uniform1f(gp.u.uTime, this.time);
     gl.uniform1f(gp.u.uContrast, ui.contrast ? 1 : 0);
     gl.uniformMatrix4fv(gp.u.uLightVP, false, this.lightVP);
@@ -1230,6 +1297,17 @@ export class Renderer3D {
       gl.bindVertexArray(null);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+    }
+    this.resolveScene();
+  }
+
+  /** Blit the multisampled scene into the texture the post chain samples. */
+  resolveScene() {
+    const gl = this.gl;
+    if (this.msaa) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaa.fbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.scene.fbo);
+      gl.blitFramebuffer(0, 0, this.msaa.w, this.msaa.h, 0, 0, this.scene.w, this.scene.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -1284,7 +1362,7 @@ export class Renderer3D {
     const stress = Math.max(0, Math.min(1, (55 - (state.colony ? state.colony.viability : 100)) / 55));
     gl.uniform3f(p.u.uTint, grade.tint[0], grade.tint[1], grade.tint[2]);
     gl.uniform1f(p.u.uSat, grade.sat);
-    gl.uniform1f(p.u.uBloomStrength, grade.bloom * 0.9);
+    gl.uniform1f(p.u.uBloomStrength, grade.bloom * 0.6);
     gl.uniform1f(p.u.uVignette, grade.vig);
     gl.uniform1f(p.u.uStress, stress);
     gl.uniform1f(p.u.uRaw, this.debugRaw ? 1 : 0);

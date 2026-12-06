@@ -10,16 +10,18 @@ import { TILE, REGIONS, RES, STRUCTURE, RESOURCES } from '../core/content.js';
  */
 
 const C = {
-  bgTop: '#0a0f16',
-  bgBottom: '#04060a',
-  tissue: '#171f2a',
-  tissueAlt: '#161d27',
-  vessel: '#2a1520',
-  capillary: '#2a2029',
-  airway: '#0e1b26',
-  calcified: '#1d232c',
-  ink: '#e8f1f6',
-  graphite: '#0b1017',
+  bgTop: '#2c2444',
+  bgBottom: '#141020',
+  // Pastel diorama floor: the two tissue tones differ just enough to break up
+  // banding, never enough to read as a checkerboard.
+  tissue: '#413953',
+  tissueAlt: '#443b57',
+  vessel: '#6a3550',
+  capillary: '#63494c',
+  airway: '#2f5a6c',
+  calcified: '#4b4a58',
+  ink: '#f8f3ff',
+  graphite: '#2f2a41',
 };
 
 const HEIGHTS = {
@@ -118,8 +120,8 @@ export class Renderer {
     ctx.fillRect(0, 0, w, h);
 
     const pool = ctx.createRadialGradient(w * 0.5, h * 0.42, 40, w * 0.5, h * 0.42, Math.max(w, h) * 0.7);
-    pool.addColorStop(0, 'rgba(86, 160, 190, 0.10)');
-    pool.addColorStop(0.45, 'rgba(70, 90, 150, 0.05)');
+    pool.addColorStop(0, 'rgba(124, 242, 216, 0.10)');
+    pool.addColorStop(0.45, 'rgba(255, 158, 196, 0.06)');
     pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = pool;
     ctx.fillRect(0, 0, w, h);
@@ -167,14 +169,14 @@ export class Renderer {
         ctx.restore();
 
         // Lit top-left edge and a hairline seam: flat, cheap, modern.
-        ctx.strokeStyle = 'rgba(180, 225, 255, 0.055)';
+        ctx.strokeStyle = 'rgba(214, 204, 255, 0.045)';
         ctx.lineWidth = 0.9;
         ctx.beginPath();
         ctx.moveTo(corners[0].x, corners[0].y);
         ctx.lineTo(corners[3].x, corners[3].y);
         ctx.lineTo(corners[2].x, corners[2].y);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(140, 190, 225, 0.05)';
+        ctx.strokeStyle = 'rgba(206, 196, 255, 0.028)';
         ctx.lineWidth = 0.7;
         diamondPath(ctx, x, y);
         ctx.stroke();
@@ -377,7 +379,7 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(a.x, a.y, conduit ? 2.6 : 2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(8, 12, 18, 0.85)';
+      ctx.fillStyle = 'rgba(32, 27, 47, 0.88)';
       ctx.beginPath();
       ctx.arc(a.x, a.y, conduit ? 1.1 : 0.8, 0, Math.PI * 2);
       ctx.fill();
@@ -423,8 +425,8 @@ export class Renderer {
     // Foundation.
     diamondPath(ctx, bd.x + 0.06, bd.y + 0.06, def.w - 0.12, def.h - 0.12);
     const fg = ctx.createLinearGradient(base.x, base.y, front.x, front.y);
-    fg.addColorStop(0, '#141a23');
-    fg.addColorStop(1, '#0a0e14');
+    fg.addColorStop(0, '#3a3350');
+    fg.addColorStop(1, '#2a2540');
     ctx.fillStyle = fg;
     ctx.fill();
     ctx.lineJoin = 'round';
@@ -491,9 +493,9 @@ export class Renderer {
     ctx.lineTo(bL.x, bL.y);
     ctx.closePath();
     const gT = ctx.createLinearGradient(bB.x, bB.y, bF.x, bF.y);
-    gT.addColorStop(0, mix(tint, '#151d27', 0.42));
-    gT.addColorStop(0.5, mix(tint, '#0f161f', 0.58));
-    gT.addColorStop(1, mix(tint, '#0b1119', 0.7));
+    gT.addColorStop(0, mix(tint, '#3a3352', 0.42));
+    gT.addColorStop(0.5, mix(tint, '#332d49', 0.58));
+    gT.addColorStop(1, mix(tint, '#2b2640', 0.7));
     ctx.fillStyle = gT;
     ctx.fill();
     ctx.lineJoin = 'round';
@@ -806,7 +808,7 @@ export class Renderer {
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(cx, topY + 2, 14, 7, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(8, 14, 18, 0.55)';
+        ctx.fillStyle = 'rgba(32, 27, 47, 0.60)';
         ctx.fill();
         ctx.strokeStyle = hexA(tint, 0.8);
         ctx.lineWidth = 1.3;
@@ -835,7 +837,7 @@ export class Renderer {
           ctx.stroke();
           ctx.beginPath();
           ctx.arc(cx + i * 15, topY + 2, 3, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(10, 16, 20, 0.7)';
+          ctx.fillStyle = 'rgba(30, 25, 44, 0.75)';
           ctx.fill();
           ctx.strokeStyle = 'rgba(235, 250, 255, 0.4)';
           ctx.lineWidth = 0.9;
@@ -907,7 +909,7 @@ export class Renderer {
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(cx, topY + 3, 11, 5.5, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(9, 15, 20, 0.6)';
+        ctx.fillStyle = 'rgba(30, 25, 44, 0.65)';
         ctx.fill();
         ctx.strokeStyle = hexA(tint, 0.85);
         ctx.lineWidth = 1.4;
@@ -1127,7 +1129,7 @@ export class Renderer {
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(6, 10, 15, 0.86)';
+    ctx.fillStyle = 'rgba(24, 20, 36, 0.88)';
     ctx.fill();
     ctx.strokeStyle = stalled ? 'rgba(255, 130, 130, 0.65)' : hexA(accent, 0.7);
     ctx.lineWidth = 1.1;
